@@ -530,7 +530,7 @@ class MyExecWindow:
             copy_pairs = [(src, tgt)
                           for src, tgt in self.dict_source_target.get(Globals.imagetype, {}).items()
                           if not (thumbnails.get(src) and thumbnails[src].getState() == EXCLUDE)]
-            text = (f"Expected copies: {num_expected} "
+            text = (f"Expected copies ({Globals.imagetype}): {num_expected} "
                     f"({num_new} new, {num_override} overwritten), "
                     f"{num_missing_src} source file(s) already missing")
             data = {"expected": num_expected, "new": num_new,
@@ -539,7 +539,7 @@ class MyExecWindow:
                     "copy_pairs": copy_pairs}
         else:  # delete
             expected_deletions = self.count_expected_deletions(Globals.imagetype)
-            text = (f"Expected deletions: {len(expected_deletions)} "
+            text = (f"Expected deletions ({Globals.imagetype}): {len(expected_deletions)} "
                     f"file(s) exist and will be deleted")
             data = {"expected_deletions": expected_deletions}
         print(text) if self.debug else True
@@ -552,16 +552,6 @@ class MyExecWindow:
             num_expected, num_override, num_new = self.count_expected_copies(Globals.imagetype)
             # after the copy no expected target file should be missing
             missing_now = num_new
-            # verify the overwrites via mtime/size (hashes would be too
-            # slow). A target whose mtime AND size are unchanged was
-            # probably not overwritten (write protection or similar).
-            not_overwritten = []
-            for t, old_stat in data["override_stats"].items():
-                new_stat = self.file_stat(t)
-                if new_stat is None:
-                    not_overwritten.append(t + " : disappeared")
-                elif new_stat == old_stat:
-                    not_overwritten.append(t + " : unchanged (possibly not overwritten)")
             # compare source and target AFTER the copy. xcopy / copy
             # preserve the source mtime, so the target should match:
             # - size exactly (invariant for every copy command; catches
@@ -583,16 +573,14 @@ class MyExecWindow:
                         f"{tgt} : mtime {t_stat[0]:.0f} != source mtime {s_stat[0]:.0f} "
                         f"(possibly not copied)")
             ok = (missing_now == 0 and data["missing_sources"] == 0
-                  and not not_overwritten
                   and not size_mismatch and not mtime_mismatch)
             text = (f"Verification copy: {data['expected']} copies expected, "
                     f"{missing_now} target file(s) still missing, "
                     f"{data['missing_sources']} source file(s) were already missing, "
-                    f"{len(not_overwritten)} target(s) unchanged, "
                     f"{len(size_mismatch)} size mismatch(es), "
                     f"{len(mtime_mismatch)} mtime mismatch(es) -> "
                     + ("expectation met" if ok else "expectation NOT met"))
-            details = not_overwritten + size_mismatch + mtime_mismatch
+            details = size_mismatch + mtime_mismatch
             if details:
                 text += "\n" + "\n".join(details[:20])
                 if len(details) > 20:
@@ -620,7 +608,7 @@ class MyExecWindow:
 
         # --- Determine expectation immediately at the start of the action ---
         self._expectation_text, self._expectation_data = self.collect_expectation(cmdfile)
-        self.show_messages(self._expectation_text, True)
+        self.show_results(self._expectation_text, True)
 
         process = subprocess.Popen(
             ["cmd.exe"],
