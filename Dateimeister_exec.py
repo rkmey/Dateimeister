@@ -38,61 +38,17 @@ class MyExecWindow:
         self.root.title(self.imagetype)
 
         # ----- Window layout (formerly Toplevel_messages in Dateimeister.py) -----
-        self._build_ui()
-
-        # Fit window size to screen (as before)
         screen_width  = int(self.root.winfo_screenwidth() * 0.7)
         screen_height = int(self.root.winfo_screenheight() * 0.5)
-        print("Screen is " + str(screen_width) + " x " + str(screen_height))
         v_dim = str(screen_width) + 'x' + str(screen_height)
-        self.root.geometry(v_dim)
+        self.root.geometry(v_dim)      # VOR _build_ui
         self.root.resizable(True, True)
+
+        self._build_ui()
 
         self.cb_delrelpath_var.set(0)
         self.Button_execute.config(command=self.exec_handler)
         self.Button_expected.config(command=self.expected_handler)
-
-        # ----- Scrollbars -----
-        # Script
-        self.VS = Scrollbar(self.Frame_script)
-        self.VS.config(command=self.Text_script.yview)
-        self.Text_script.config(yscrollcommand=self.VS.set)
-        self.HS = Scrollbar(self.Frame_script, orient=HORIZONTAL)
-        self.HS.config(command=self.Text_script.xview)
-        self.Text_script.config(xscrollcommand=self.HS.set)
-        self.VS.place(relx=1, rely=0,     relheight=0.98, relwidth=0.04, anchor=tk.NE)
-        self.HS.place(relx=0, rely=1, relheight=0.02, relwidth=0.96, anchor=tk.SW)
-
-        # Messages
-        self.VM = Scrollbar(self.Frame_messages)
-        self.VM.config(command=self.Text_messages.yview)
-        self.Text_messages.config(yscrollcommand=self.VM.set)
-        self.HM = Scrollbar(self.Frame_messages, orient=HORIZONTAL)
-        self.HM.config(command=self.Text_messages.xview)
-        self.Text_messages.config(xscrollcommand=self.HM.set)
-        self.VM.place(relx=1, rely=0,     relheight=0.98, relwidth=0.02, anchor=tk.NE)
-        self.HM.place(relx=0, rely=1, relheight=0.02, relwidth=0.98, anchor=tk.SW)
-
-        # Results
-        self.VR = Scrollbar(self.Frame_results)
-        self.VR.config(command=self.Text_results.yview)
-        self.Text_results.config(yscrollcommand=self.VR.set)
-        self.HR = Scrollbar(self.Frame_results, orient=HORIZONTAL)
-        self.HR.config(command=self.Text_results.xview)
-        self.Text_results.config(xscrollcommand=self.HR.set)
-        self.VR.place(relx=1, rely=0,     relheight=0.98, relwidth=0.02, anchor=tk.NE)
-        self.HR.place(relx=0, rely=1, relheight=0.02, relwidth=0.98, anchor=tk.SW)
-
-
-        # Errors
-        self.VE = Scrollbar(self.Frame_errors)
-        self.VE.config(command=self.Text_errors.yview)
-        self.Text_errors.config(yscrollcommand=self.VE.set)
-        self.HE = Scrollbar(self.Frame_errors, orient=HORIZONTAL)
-        self.HE.config(command=self.Text_errors.xview)
-        self.Text_errors.config(xscrollcommand=self.HE.set)
-        self.VE.place(relx=1, rely=0,     relheight=0.98, relwidth=0.04, anchor=tk.NE)
-        self.HE.place(relx=0, rely=1, relheight=0.02, relwidth=0.96, anchor=tk.SW)
 
         # ----- Radiobuttons for script selection -----
         self.rb_value = tk.StringVar()
@@ -126,6 +82,33 @@ class MyExecWindow:
         top.configure(highlightbackground="#d9d9d9")
         top.configure(highlightcolor="black")
 
+        # Frame_script
+        self.Frame_script = tk.Frame(top)
+        self.Frame_script.place(relx=0.007, rely=0.014, relheight=0.8,
+                                relwidth=0.25)
+        self.Frame_script.configure(relief='groove', borderwidth="2",
+                                    background="#d9d9d9",
+                                    highlightbackground="#d9d9d9",
+                                    highlightcolor="black")
+
+        self.Text_script = tk.Text(self.Frame_script)
+        VS = Scrollbar(self.Frame_script)
+        VS.config(command=self.Text_script.yview)
+        self.Text_script.config(yscrollcommand=VS.set)
+        HS = Scrollbar(self.Frame_script, orient=HORIZONTAL)
+        HS.config(command=self.Text_script.xview)
+        self.Text_script.config(xscrollcommand=HS.set)
+        self.Frame_script.update()
+        tools.place_box_with_scrollbars(self, self.Frame_script, self.Text_script, HS, VS, .04, .0, .0, .0, .0)
+        self.Text_script.configure(background="white", font="TkTextFont",
+                                   foreground="black",
+                                   highlightbackground="#d9d9d9",
+                                   highlightcolor="black",
+                                   insertbackground="black",
+                                   selectbackground="#c4c4c4",
+                                   selectforeground="black",
+                                   wrap="none")
+
         # Frame_messages
         self.Frame_messages = tk.Frame(top)
         self.Frame_messages.place(relx=0.262, rely=0.014, relheight=0.4,
@@ -136,8 +119,14 @@ class MyExecWindow:
                                       highlightcolor="black")
 
         self.Text_messages = tk.Text(self.Frame_messages)
-        self.Text_messages.place(relx=0.0, rely=0.0, relheight=0.98,
-                                 relwidth=0.98)
+        VM = Scrollbar(self.Frame_messages)
+        VM.config(command=self.Text_messages.yview)
+        self.Text_messages.config(yscrollcommand=VM.set)
+        HM = Scrollbar(self.Frame_messages, orient=HORIZONTAL)
+        HM.config(command=self.Text_messages.xview)
+        self.Text_messages.config(xscrollcommand=HM.set)
+        self.Frame_messages.update()
+        tools.place_box_with_scrollbars(self, self.Frame_messages, self.Text_messages, HM, VM, .02, .0, .0, .0, .0)
         self.Text_messages.configure(background="white", font="TkTextFont",
                                      foreground="black",
                                      highlightbackground="#d9d9d9",
@@ -157,8 +146,14 @@ class MyExecWindow:
                                       highlightcolor="black")
 
         self.Text_results = tk.Text(self.Frame_results)
-        self.Text_results.place(relx=0.0, rely=0.0, relheight=0.98,
-                                 relwidth=0.98)
+        VR = Scrollbar(self.Frame_results)
+        VR.config(command=self.Text_results.yview)
+        self.Text_results.config(yscrollcommand=VR.set)
+        HR = Scrollbar(self.Frame_results, orient=HORIZONTAL)
+        HR.config(command=self.Text_results.xview)
+        self.Text_results.config(xscrollcommand=HR.set)
+        self.Frame_results.update()
+        tools.place_box_with_scrollbars(self, self.Frame_results, self.Text_results, HR, VR, .02, .0, .0, .0, .0)
         self.Text_results.configure(background="white", font="TkTextFont",
                                      foreground="black",
                                      highlightbackground="#d9d9d9",
@@ -178,8 +173,14 @@ class MyExecWindow:
                                     highlightcolor="black")
 
         self.Text_errors = tk.Text(self.Frame_errors)
-        self.Text_errors.place(relx=0.0, rely=0.0, relheight=0.98,
-                               relwidth=0.961)
+        VE = Scrollbar(self.Frame_errors)
+        VE.config(command=self.Text_errors.yview)
+        self.Text_errors.config(yscrollcommand=VE.set)
+        HE = Scrollbar(self.Frame_errors, orient=HORIZONTAL)
+        HE.config(command=self.Text_errors.xview)
+        self.Text_errors.config(xscrollcommand=HE.set)
+        self.Frame_errors.update()
+        tools.place_box_with_scrollbars(self, self.Frame_errors, self.Text_errors, HE, VE, .04, .0, .0, .0, .0)
         self.Text_errors.configure(background="white", font="TkTextFont",
                                    foreground="black",
                                    highlightbackground="#d9d9d9",
@@ -244,27 +245,6 @@ class MyExecWindow:
                                               variable=self.cb_delrelpath_var)
         self.Checkbutton_delrelpath_tooltip = TT.ToolTip(
             self.Checkbutton_delrelpath, 'delete copied subdirs')
-
-        # Frame_script
-        self.Frame_script = tk.Frame(top)
-        self.Frame_script.place(relx=0.007, rely=0.014, relheight=0.8,
-                                relwidth=0.25)
-        self.Frame_script.configure(relief='groove', borderwidth="2",
-                                    background="#d9d9d9",
-                                    highlightbackground="#d9d9d9",
-                                    highlightcolor="black")
-
-        self.Text_script = tk.Text(self.Frame_script)
-        self.Text_script.place(relx=0.0, rely=0.0, relheight=0.98,
-                               relwidth=0.961)
-        self.Text_script.configure(background="white", font="TkTextFont",
-                                   foreground="black",
-                                   highlightbackground="#d9d9d9",
-                                   highlightcolor="black",
-                                   insertbackground="black",
-                                   selectbackground="#c4c4c4",
-                                   selectforeground="black",
-                                   wrap="none")
 
         # Radiobuttons
         self.selectedButton = tk.IntVar()
@@ -654,16 +634,18 @@ class MyExecWindow:
                         output = []
                         while True:
                             result = process.stdout.readline()
-                            output.append(result)
                             if result == "":
                                 raise RuntimeError(
-                                    "cmd.exe unexpededly ended"
+                                    "cmd.exe unexpectedly ended"
                                 )
+                            if "@echo __RESULT__" in result:
+                                continue   # echoed probe command: never show
                             if result.startswith("__RESULT__"):
                                 errorlevel = int(
-                                    result.split("__RESULT__")[1]
+                                    result.split("__RESULT__")[1].strip()
                                 )
                                 break
+                            output.append(result)
 
                         busy.update_progress(lines_up_to_here, lines_total)
                         if errorlevel == 0:
