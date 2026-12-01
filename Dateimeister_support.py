@@ -170,6 +170,7 @@ class Dateimeister_support:
         self.dict_relpath = {}
         self.dict_gen_files_delrelpath = {}
         self.dict_source_target_tooold = {}
+        self.dict_suffixes_count = {}
         self.win_diatisch = None
         self.dict_lb_camera_index = {}
         self.dirchk = tools.DirChecker(self.root, debug)   # Hintergrundpruefung der Verzeichnisse (siehe tools.py)
@@ -2075,6 +2076,7 @@ class Dateimeister_support:
             self.dict_gen_files_delete = {}
             self.dict_source_target = {}
             self.dict_source_target_tooold = {}
+            self.dict_suffixes_count = {}
             self.dict_relpath = {}
             self.dict_gen_files_delrelpath = {}
             self.dict_firstname_fullname = {} # {(Ordner, VORNAME): [Pfade der JPEGs]}, siehe companion_key()
@@ -2107,6 +2109,7 @@ class Dateimeister_support:
             self.dict_source_target[combined]          = {}
             self.dict_source_target_jpeg[combined]     = {}
             self.dict_source_target_tooold[combined]   = {}
+            self.dict_suffixes_count[combined]         = {}
             self.dict_relpath[combined]                = {}
             Globals.dict_duplicates[combined]          = {}
             self.dict_duplicates_sourcefiles[combined] = {}
@@ -2140,7 +2143,7 @@ class Dateimeister_support:
 
             # show the busy dialog
             busy = tools.BusyDialog(self.root, text= dateityp + " files are analyzed…", position="CENTER", relative_to="root")
-            st, st_jpeg, st_tooold, relpath = DG.dateimeister(
+            st, st_jpeg, st_tooold, relpath, sc = DG.dateimeister(
                 dateityp, endung, indir, thisoutdir, addrelpath, recursive,
                 self.cb_newer_var.get(), target_prefix, Globals.list_result_diatisch,
                 0, busy, files_total,
@@ -2185,6 +2188,11 @@ class Dateimeister_support:
                 # dict_relpath[combined] is only for backward compatibility;
                 # the type-specific relpaths are in dict_relpath_by_type
                 self.dict_relpath[combined][rp] = relpath[rp]
+            for suffix in sc:
+                # makes entries where needed and increments existing entries by count(usually suffixes belong to just 1 type, so this will not happen)
+                self.dict_suffixes_count.setdefault(combined, {})[suffix] = (
+                    self.dict_suffixes_count[combined].get(suffix, 0) + sc.get(suffix, 0)
+                )
 
             # collect duplicates per type and store them under the combined key
             for src, tgt in st.items():
@@ -2227,6 +2235,7 @@ class Dateimeister_support:
         self.dict_gen_files_delrelpath[combined] = os.path.join(
             Globals.datadir, Globals.cmd_files_subdir, "_delrelpath_" + combined + '.cmd')
 
+        print("dict-suffixes-count: " + str(self.dict_suffixes_count))
         # fill the listbox if newly generated
         if not Globals.generated:
             # build dict_gen_files_keys parallel to the listbox (pure type names)
@@ -2943,6 +2952,7 @@ class Dateimeister_support:
         for d in (self.dict_source_target,
                   self.dict_source_target_jpeg,
                   self.dict_source_target_tooold,
+                  self.dict_suffixes_count,
                   self.dict_relpath,
                   self.dict_gen_files,
                   self.dict_gen_files_delete,
@@ -3525,7 +3535,7 @@ class Dateimeister_support:
             if thumbnail.getState() == INCLUDE:
                 Globals.eventManager.generate(
                     "FileStateChanged",
-                    FileStateEvent(thumbnail.getFile(), new_state)
+                    FileStateEvent(thumbnail.getFile(), new_state, do_historize = False)
                 )
                 change_count += 1
         if change_count > 0: # only if at least 1 has to be changed
@@ -3538,7 +3548,7 @@ class Dateimeister_support:
             if thumbnail.getState() == EXCLUDE:
                 Globals.eventManager.generate(
                     "FileStateChanged",
-                    FileStateEvent(thumbnail.getFile(), new_state)
+                    FileStateEvent(thumbnail.getFile(), new_state, do_historize = False)
                 )
                 change_count += 1
         if change_count > 0: # only if at least 1 has to be changed

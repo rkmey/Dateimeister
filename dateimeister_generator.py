@@ -119,7 +119,7 @@ def _sort_results(sort_method, dict_result, dict_result_all, dict_result_tooold)
 # we have 3 procesing types: 1) list of full filenames (path/file), 2) directory not recursive, 3) directory recursive
 def dateimeister(dateityp, endung, indir, outdir, addrelpath, recursive, newer, target_prefix, select_list, sort_method, busy_dialog, files_total, 
     top_text = None, any_text = None, debug = 'n'):
-    global dict_result, dict_result_all, dict_result_tooold, dict_relpath
+    global dict_result, dict_result_all, dict_result_tooold, dict_relpath, dict_suffixes_count
     # List all files and directories in the specified path, returns list
     #print("Files and Directories in '{:_<10}' typ '{:}' endung '{:}':". format(dateityp, endung, indir))
     print("Dateimeister addrelpath is: ", addrelpath)
@@ -127,6 +127,7 @@ def dateimeister(dateityp, endung, indir, outdir, addrelpath, recursive, newer, 
     dict_result_all = {} # all matching files of this type, ignoring timestamp / copy-status. The caller picks the JPEGs
                          # it needs for process_type "use_jpeg" by process_type, not by the name of the type.
     dict_result_tooold = {} # we want to keep the files which are not copied because a newer target exist
+    dict_suffixes_count = {} # counts number of files with suffix, allows caller to check if possible immage suffixes have been overlooked
     dict_relpath = {}
     list_suffixes = endung.split(',')
     configure_skip_dirs(top_text, any_text, verbose = True)
@@ -219,7 +220,7 @@ def dateimeister(dateityp, endung, indir, outdir, addrelpath, recursive, newer, 
             print("E: {:32s} - {:32s} - {:s}".format(i, dict_1[i], str(datetime.fromtimestamp(os.stat(i).st_mtime))))
         
   
-    return dict_1, dict_2, dict_3, dict_relpath
+    return dict_1, dict_2, dict_3, dict_relpath, dict_suffixes_count
     
 def get_relpath(root, indir):
     """Relativer Pfad von root unter indir, immer mit '/' als Trenner.
@@ -235,12 +236,14 @@ def get_relpath(root, indir):
     return rel
 
 def process_file(root, filename, fullname, dateityp, indir, outdir, list_suffixes, addrelpath, newer, target_prefix):
-    global dict_result, dict_result_all, dict_result_tooold, dict_relpath
+    global dict_result, dict_result_all, dict_result_tooold, dict_relpath, dict_suffixes_count
     relpath = ""
     process = "n"
     docopy  = "n"
     sourcefile = ""
     targetfile = ""
+    file_suffix = os.path.splitext(filename)[1][1:].upper()
+    dict_suffixes_count[file_suffix] = dict_suffixes_count.get(file_suffix, 0) + 1
     for suffix in list_suffixes:
         match = re.search(rf".*?\.{suffix}$", filename, re.IGNORECASE)
         if match:
