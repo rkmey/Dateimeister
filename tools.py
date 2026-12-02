@@ -944,7 +944,10 @@ class MyThumbnail:
         # is_video() / is_raw(), and STILL is simply everything that is neither of them.
         self.process_type = process_type.upper() if process_type else None
         
+        self.frame_selected = False # selected = red text line + dotted frame. Must exist before the first setState(); set only via set_selected()
         self.setState(self.state)
+        if self.text is not None: # main window: frames are created visible by the caller, hide them until selected
+            self.show_hide_frame() # (thumbnails without text, e.g. in the duplicates window, keep their frames as before)
 
         statinfo = os.stat(file)
         st_ctime = statinfo.st_ctime
@@ -952,7 +955,6 @@ class MyThumbnail:
         self.filectime = datetime.fromtimestamp(st_ctime).strftime('%Y-%m-%d %H:%M')
         self.filemtime = datetime.fromtimestamp(st_mtime).strftime('%Y-%m-%d %H:%M')
         self.filesize  = os.stat(file).st_size/(1024*1024.0) 
-        self.frame_selected = False # we need this for Resize of Window in order to hide / show dotted rect
         self.metadata: Metadata = {
             "EXIF": {},
             "GPS": {},
@@ -1222,7 +1224,7 @@ class MyThumbnail:
                 self.text.delete(lstart, lend) # without delete / insert highlighttag does not work. Bug in Python?
                 self.text.insert(lstart, line)
                 self.text.tag_add("include", lstart, lend) # normal foreground
-                self.scrollTextToLineno()
+                self._apply_text_tag() # keep selection as it is
         if self.state == EXCLUDE and state_changed:
             self.canvas.itemconfigure(self.state_id_text, state='normal')
             self.canvas.itemconfigure(self.state_id_rect, state='normal')
@@ -1232,7 +1234,7 @@ class MyThumbnail:
                 self.text.delete(lstart, lend) # without delete / insert highlighttag does not work. Bug in Python?
                 self.text.insert(lstart, line)
                 self.text.tag_add("exclude", lstart, lend) # exclude foreground(grey)
-                self.scrollTextToLineno()
+                self._apply_text_tag() # keep selection as it is
         return state_changed
     def getState(self):
         return self.state   
@@ -1243,49 +1245,43 @@ class MyThumbnail:
     def setLineno(self, lineno):
         self.lineno = lineno 
         
-    def scrollTextToLineno(self): # reset all lines to "unselect", keep exclude / include Info, hide frame
-        for t in Globals.thumbnails[Globals.imagetype]:
-            lineno = t.getLineno()
-            lstart = "%d.0" % (lineno)
-            lend   = "%d.0 lineend" % (lineno)
-            line    = self.text.get(lstart, lend) # text widget is the same for all thumbnails
-            # without delete / insert tag_add will not work. Bug in tkinter?
-            self.text.delete(lstart, lend) # without delete / insert highlighttag does not work. Bug in Python?
-            self.text.insert(lstart, line)
-            #print("try to select line " + line)
-            if t.getState() == INCLUDE:
-                self.text.tag_add("normal_include", lstart, lend)
-            else:
-                self.text.tag_add("normal_exclude", lstart, lend)
-            self.canvas.itemconfigure("imageframe", state = 'hidden')
-            self.frame_selected = False
-        # now set tag for this thumbnail
+    def _apply_text_tag(self):
+        """Tag the text line of this thumbnail: include / exclude x selected / not selected.
+        Touches only this line, never the lines of other thumbnails."""
+        if self.text is None:
+            return
         lstart = "%d.0" % (self.lineno)
         lend   = "%d.0 lineend" % (self.lineno)
-        line    = self.text.get(lstart, lend)
+        line   = self.text.get(lstart, lend)
         # without delete / insert tag_add will not work. Bug in tkinter?
-        self.text.delete(lstart, lend) # without delete / insert highlighttag does not work. Bug in Python?
+        self.text.delete(lstart, lend)
         self.text.insert(lstart, line)
-        #self.text.mark_set(tk.INSERT, "%d.%d" % (self.lineno, 0))
-        #print("try to select line " + line)
-        if self.getState() == INCLUDE:
-            self.text.tag_add("select_include", lstart, lend)
-        else:
-            self.text.tag_add("select_exclude", lstart, lend)
+        prefix = "select_" if self.frame_selected else "normal_"
+        self.text.tag_add(prefix + ("include" if self.getState() == INCLUDE else "exclude"), lstart, lend)
+
+    def set_selected(self, selected, scroll = False):
+        """(De)select THIS thumbnail only: text line colour and dotted frame. Other thumbnails are not touched.
+        The selection as a whole is managed in Dateimeister_support (selection set)."""
+        self.frame_selected = bool(selected)
+        self._apply_text_tag()
+        self.show_hide_frame()
+        if scroll:
+            self.scroll_text_to_line()
+
+    def scroll_text_to_line(self):
+        if self.text is None:
+            return
+        lstart = "%d.0" % (self.lineno)
         self.text.see(lstart)
         lineinfo = self.text.dlineinfo(lstart)
-        self.text.yview_scroll(lineinfo[1], 'pixels' )
-        #self.canvas.itemconfigure("imageframe", state = 'normal')
-        #print("Frameids: " + str(self.frameids))
-        self.frame_selected = True
-        self.show_hide_frame()
+        if lineinfo is not None:
+            self.text.yview_scroll(lineinfo[1], 'pixels')
 
     def show_hide_frame(self):
-        if self.frame_selected:
-            for frameid in self.frameids:
-                self.canvas.itemconfigure(frameid, state = 'normal')
-        else:
-            self.canvas.itemconfigure("imageframe", state = 'hidden')
+        # only the own frame: other thumbnails may be selected, too
+        state = 'normal' if self.frame_selected else 'hidden'
+        for frameid in self.frameids:
+            self.canvas.itemconfigure(frameid, state = state)
  
     def getTargetfile(self):
         return self.targetfile   

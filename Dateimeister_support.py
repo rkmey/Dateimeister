@@ -140,6 +140,9 @@ class Dateimeister_support:
         self.config_file = ""
         self.tooltiptext = ""
         self.context_menu = None
+        self.selection = set()      # multi selection: source file paths (= thumbnail.getFile()), stable across resize / sort
+        self.sel_anchor = None      # anchor for Shift+click ranges (file path)
+        self.sel_imagetype = None   # imagetype the selection belongs to
         self.timestamp = datetime.now()
         self.use_camera_prefix = True
         self.debug = False
@@ -626,12 +629,18 @@ class Dateimeister_support:
           "WIDGET":tk.Button,"VAR":"button_include","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
           "CALLBACK":self.button_include_all,"TEXT":"include all","STATE":tk.DISABLED,"TT":"Include all Images","FONT":self.text_font}
         dict_widgets["4"] = {
+          "WIDGET":tk.Button,"VAR":"button_include_sel","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.include_selected,"TEXT":"include selected","STATE":tk.DISABLED,"TT":"Include selected Images","FONT":self.text_font}
+        dict_widgets["5"] = {
           "WIDGET":tk.Button,"VAR":"button_exclude","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
           "CALLBACK":self.button_exclude_all,"TEXT":"exclude all","STATE":tk.DISABLED,"TT":"Exclude all Images","FONT":self.text_font}
-        dict_widgets["5"] = {
+        dict_widgets["6"] = {
+          "WIDGET":tk.Button,"VAR":"button_exclude_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.exclude_selected,"TEXT":"exclude selected","STATE":tk.DISABLED,"TT":"Exclude selected Images","FONT":self.text_font}
+        dict_widgets["7"] = {
           "WIDGET":tk.Button,"VAR":"button_exec","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
           "CALLBACK":self.button_exec_pressed,"TEXT":"Exec","STATE":tk.DISABLED,"TT":"Execute generated commands","FONT":self.text_font}
-        dict_widgets["6"] = {
+        dict_widgets["8"] = {
           "WIDGET":tk.Label,"VAR":"label_num","OFFSET":0.01,"RELH":relh_label,"RELW":relw_label,"ANCHOR":"CENTER","FONT":self.text_font,
           "TITLE":"'num Images', .3, START"}
         tools.create_widgets_from_dict(dict_widgets, self.Frame_mixed, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
@@ -699,6 +708,8 @@ class Dateimeister_support:
         # strg-z, y
         self.canvas_gallery.bind('<Control-z>', lambda event: self.process_undo(event))
         self.canvas_gallery.bind('<Control-y>', lambda event: self.process_redo(event))
+        self.canvas_gallery.bind('<Control-a>', self.select_all)
+        self.canvas_gallery.bind('<Control-A>', self.select_all)
         self.canvas_gallery.bind('+', lambda event: self.delay_decr(event))
         self.canvas_gallery.bind('-', lambda event: self.delay_incr(event))
         self.canvas_gallery.bind('0', lambda event: self.delay_deflt(event))
@@ -1934,6 +1945,8 @@ class Dateimeister_support:
             self.filemenu.entryconfig(MENUITEM_FILE_OPEN_APPLY_CONFIG, state=DISABLED)
             self.button_exclude.config(state = DISABLED)
             self.button_include.config(state = DISABLED)
+            self.button_include_sel.config(state = DISABLED)
+            self.button_exclude_sel.config(state = DISABLED)
             self.button_exec.config(state = DISABLED)
             self.button_duplicates.config(state = DISABLED)
             self.label_num.config(text = "0")
@@ -2257,6 +2270,8 @@ class Dateimeister_support:
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_APPLY_CONFIG, state=DISABLED)
         self.button_exclude.config(state = DISABLED)
         self.button_include.config(state = DISABLED)
+        self.button_include_sel.config(state = DISABLED)
+        self.button_exclude_sel.config(state = DISABLED)
         self.button_exec.config(state = DISABLED)
         self.button_duplicates.config(state = DISABLED)
         self.button_select_all.config(state = NORMAL)
@@ -2402,6 +2417,7 @@ class Dateimeister_support:
         self.button_redo.config(state = DISABLED)
         self.config_file = ""   # after change of imagetype (possibly) has to be selected new by user
         self.root.title(self.title)
+        self.selection_reset() # all thumbnails are created new
 
         self.clear_text(self.t_text1)
         self.canvas_gallery.delete("all")
@@ -2850,6 +2866,7 @@ class Dateimeister_support:
             self.canvas_gallery_width_all    = self.canvas_gallery.bbox('all')[2]
             #print ("Canvas_gallery totale Breite(Images): " + str(self.canvas_gallery_width_images) + " totale Breite(All): " + str(self.canvas_gallery_width_all) \
             #    + " visible: " + str(self.canvas_gallery_width_visible) + " lastposition: " + str(self.lastposition))
+        self._selection_sync(imagetype) # selection survives resize / sort, is dropped for vanished files / other imagetype
         # Pfeiltasten für Scrollen einrichten
         self.canvas_gallery.focus_set()
         self.button_include.config(state = NORMAL)
@@ -2930,12 +2947,15 @@ class Dateimeister_support:
         """
         self.button_undo.config(state = DISABLED)
         self.button_redo.config(state = DISABLED)
+        self.selection_reset()
         self.clear_text(self.t_text1)
         self.canvas_gallery.delete("all")
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_CONFIG, state=DISABLED)
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_APPLY_CONFIG, state=DISABLED)
         self.button_exclude.config(state = DISABLED)
         self.button_include.config(state = DISABLED)
+        self.button_include_sel.config(state = DISABLED)
+        self.button_exclude_sel.config(state = DISABLED)
         self.button_exec.config(state = DISABLED)
         self.button_duplicates.config(state = DISABLED)
         self.label_num.config(text = "0")
@@ -3091,7 +3111,10 @@ class Dateimeister_support:
             item_id = thumbnail.getId()
             self.display_image(thumbnail)
             print("Text sroll to lineno: ", str(thumbnail.getLineno())) if self.debug else True
-            thumbnail.scrollTextToLineno()
+            if thumbnail.getFile() in self.selection:
+                thumbnail.scroll_text_to_line() # keep a multi selection
+            else:
+                self.select_only(thumbnail, scroll = True)
 
     def canvas_image_show(self):
         print("Context menu show") if self.debug else True
@@ -3358,7 +3381,7 @@ class Dateimeister_support:
         if Globals.imagetype != "" and row in self.dict_thumbnails_lineno[Globals.imagetype]:
             thumbnail = self.dict_thumbnails_lineno[Globals.imagetype][row]
             self.scrollToImage(thumbnail)
-            thumbnail.scrollTextToLineno() # select this line
+            self.select_click(thumbnail, event.state, scroll = True) # Ctrl / Shift like in the gallery
 
         # we dont need the following code anymore because we have a method to scroll canvas to the lineno associated with thumbnail
         # but here we have a usefull code to get the text line after mouse click
@@ -3376,7 +3399,7 @@ class Dateimeister_support:
             thumbnail = self.dict_thumbnails_lineno[Globals.imagetype][row]
             if thumbnail is not None:
                 self.scrollToImage(thumbnail)
-                thumbnail.scrollTextToLineno() # select this line
+                self.select_only(thumbnail, scroll = True)
                 self.display_image(thumbnail)
         return("break")  # should stop event processing but doesn't  
 
@@ -3391,7 +3414,7 @@ class Dateimeister_support:
             if Globals.imagetype != "" and row in self.dict_thumbnails_lineno[Globals.imagetype]:
                 thumbnail = self.dict_thumbnails_lineno[Globals.imagetype][row]
                 self.scrollToImage(thumbnail)
-                thumbnail.scrollTextToLineno() # select this line
+                self.select_only(thumbnail, scroll = True)
         self.t_text1.mark_set(tk.INSERT, "%d.%d" % (int(row), 0))
 
 
@@ -3470,24 +3493,171 @@ class Dateimeister_support:
     def show_context_menu(self, event):
         # das Event müssen wir speichern, da die eigenlichen Funktionen die x und y benötigen
         self.event = event
-        # falls wir keine anzeigbare Datei haben, müssen wir show-Item disablen
         canvas_x = self.canvas_gallery.canvasx(event.x)
         canvas_y = self.canvas_gallery.canvasy(event.y)
         thumbnail, index = self.get_thumbnail_by_position(canvas_x, canvas_y)
-        if thumbnail is not None:
-            if thumbnail.getImage() == 0 or thumbnail.is_broken():
-                print(" No Image availabl for " + thumbnail.getFile()) if self.debug else True
-                self.context_menu.entryconfig(1, state="disabled")
-            else:
-                self.context_menu.entryconfig(1, state="normal")
-            # Print: bei defekten Dateien sinnlos (bei Videos wuerde das Detailfenster oeffnen)
-            self.context_menu.entryconfig(3, state="disabled" if thumbnail.is_broken() else "normal")
-            if thumbnail.getState() == INCLUDE:
-                self.context_menu.entryconfig(0, label = "Exclude " + thumbnail.getFile())
-            else:
-                self.context_menu.entryconfig(0, label = "Include " + thumbnail.getFile())
+        if thumbnail is None:
+            return # nothing under the mouse, no context menu (before: AttributeError)
+        # all entries work on the thumbnail under the mouse only, the selection is not touched
+        # (e.g. a selected range stays, while a single image is excluded). For the selection there are the buttons
+        # "include selected" / "exclude selected"
+        # falls wir keine anzeigbare Datei haben, müssen wir show-Item disablen
+        if thumbnail.getImage() == 0 or thumbnail.is_broken():
+            print(" No Image availabl for " + thumbnail.getFile()) if self.debug else True
+            self.context_menu.entryconfig(1, state="disabled")
+        else:
+            self.context_menu.entryconfig(1, state="normal")
+        self.context_menu.entryconfig(2, state="normal")
+        # Print: bei defekten Dateien sinnlos (bei Videos wuerde das Detailfenster oeffnen)
+        self.context_menu.entryconfig(3, state="disabled" if thumbnail.is_broken() else "normal")
+        verb = "Exclude " if thumbnail.getState() == INCLUDE else "Include "
+        self.context_menu.entryconfig(0, label = verb + thumbnail.getFile())
         self.context_menu.entryconfig(1, label = "Show " + thumbnail.getFile())
         self.context_menu.post(event.x_root, event.y_root)
+
+    # ----------------------------------------------------------------------
+    # Multi selection (Explorer behaviour)
+    # The selection is a set of source file paths held here, not in the thumbnails:
+    # display_images() rebuilds canvas and text on every resize / sort, the paths stay valid.
+    # MyThumbnail.set_selected() only draws the state of ONE thumbnail.
+    #   click              select only this one, new anchor
+    #   Ctrl+click         toggle this one, new anchor
+    #   Shift+click        select range anchor..this one (replaces selection), anchor stays
+    #   Ctrl+Shift+click   add range anchor..this one to the selection, anchor stays
+    #   Ctrl+A             select all
+    #   click on empty space (no modifier) deselects all
+    # ----------------------------------------------------------------------
+    SEL_SHIFT = 0x0001  # Tk event.state masks (Windows)
+    SEL_CTRL  = 0x0004
+
+    def _sel_thumbs(self):
+        if Globals.imagetype == "":
+            return []
+        return Globals.thumbnails.get(Globals.imagetype, [])
+
+    def selection_apply(self, new_files, anchor = None, scroll_thumbnail = None):
+        """Make new_files the selection. Only thumbnails whose state changes are redrawn."""
+        thumbs = Globals.dict_thumbnails.get(Globals.imagetype, {})
+        new_files = {f for f in new_files if f in thumbs}
+        old = self.selection if self.sel_imagetype == Globals.imagetype else set()
+        for f in old - new_files:
+            if f in thumbs:
+                thumbs[f].set_selected(False)
+        for f in new_files - old:
+            thumbs[f].set_selected(True)
+        self.selection = new_files
+        self.sel_anchor = anchor if anchor in thumbs else None
+        self.sel_imagetype = Globals.imagetype
+        if scroll_thumbnail is not None:
+            scroll_thumbnail.scroll_text_to_line()
+        self.update_selection_buttons()
+
+    def selection_clear(self):
+        self.selection_apply(set(), None)
+
+    def selection_reset(self):
+        """Forget the selection without touching thumbnails (they are being thrown away)."""
+        self.selection = set()
+        self.sel_anchor = None
+        self.sel_imagetype = None
+        self.update_selection_buttons()
+
+    def update_selection_buttons(self):
+        """'exclude selected' needs at least one selected image that is included, 'include selected' one that is excluded
+        (same logic as for exclude all / include all in update_button_state)."""
+        thumbs = Globals.dict_thumbnails.get(Globals.imagetype, {}) if Globals.imagetype != "" else {}
+        can_exclude = False
+        can_include = False
+        if self.sel_imagetype == Globals.imagetype:
+            for f in self.selection:
+                t = thumbs.get(f)
+                if t is None:
+                    continue
+                if t.getState() == INCLUDE:
+                    can_exclude = True
+                else:
+                    can_include = True
+                if can_exclude and can_include:
+                    break
+        self.button_exclude_sel.config(state = NORMAL if can_exclude else DISABLED)
+        self.button_include_sel.config(state = NORMAL if can_include else DISABLED)
+
+    def _set_state_selected(self, new_state):
+        if self.sel_imagetype != Globals.imagetype:
+            return
+        targets = [t for t in self._sel_thumbs() if t.getFile() in self.selection and t.getState() != new_state]
+        for t in targets:
+            # no historization per file, one history entry for the whole selection (like exclude all / include all)
+            Globals.eventManager.generate(
+                "FileStateChanged",
+                FileStateEvent(t.getFile(), new_state, do_historize = False)
+            )
+        if targets:
+            self.historize_process() # safe, because the event manager works synchronous
+        self.canvas_gallery.focus_set() # keep Ctrl+Z / Ctrl+A working after the button click
+
+    def exclude_selected(self, *args):
+        self._set_state_selected(EXCLUDE)
+
+    def include_selected(self, *args):
+        self._set_state_selected(INCLUDE)
+
+    def select_only(self, thumbnail, scroll = True):
+        f = thumbnail.getFile()
+        self.selection_apply({f}, f, thumbnail if scroll else None)
+
+    def select_click(self, thumbnail, state, index = None, scroll = True):
+        ctrl  = bool(state & self.SEL_CTRL)
+        shift = bool(state & self.SEL_SHIFT)
+        f = thumbnail.getFile()
+        thumbs = self._sel_thumbs()
+        anchor_index = None
+        if shift and self.sel_anchor is not None and self.sel_imagetype == Globals.imagetype:
+            anchor_index = next((i for i, t in enumerate(thumbs) if t.getFile() == self.sel_anchor), None)
+        if anchor_index is not None:
+            if index is None:
+                index = thumbs.index(thumbnail)
+            lo, hi = sorted((anchor_index, index))
+            rng = {t.getFile() for t in thumbs[lo:hi + 1]}
+            new = (set(self.selection) | rng) if ctrl else rng
+            anchor = self.sel_anchor
+        elif ctrl:
+            new = set(self.selection) if self.sel_imagetype == Globals.imagetype else set()
+            if f in new:
+                new.discard(f)
+            else:
+                new.add(f)
+            anchor = f
+        else:
+            new = {f}
+            anchor = f
+        self.selection_apply(new, anchor, thumbnail if (scroll and f in new) else None)
+
+    def select_all(self, event = None):
+        thumbs = self._sel_thumbs()
+        if not thumbs:
+            return "break"
+        anchor = self.sel_anchor if self.sel_imagetype == Globals.imagetype else None
+        self.selection_apply({t.getFile() for t in thumbs}, anchor if anchor else thumbs[0].getFile())
+        return "break"
+
+    def _selection_sync(self, imagetype):
+        """Called at the end of display_images(): drop vanished files / foreign imagetype and make every
+        thumbnail show exactly what the selection says (also repairs flags of reused thumbnails)."""
+        thumbs = Globals.thumbnails.get(imagetype, [])
+        if self.sel_imagetype != imagetype:
+            self.selection = set()
+            self.sel_anchor = None
+            self.sel_imagetype = imagetype
+        files = {t.getFile() for t in thumbs}
+        self.selection &= files
+        if self.sel_anchor not in files:
+            self.sel_anchor = None
+        for t in thumbs:
+            want = t.getFile() in self.selection
+            if t.frame_selected != want:
+                t.set_selected(want)
+        self.update_selection_buttons()
 
     def canvas_button_1(self, event):  # we need an event to set focus to canvas in order for the arrow keys to work and we scroll text box
         self.canvas_gallery.focus_set()
@@ -3497,7 +3667,9 @@ class Dateimeister_support:
         if thumbnail is not None:
             item_id = thumbnail.getId()
             print("Text sroll to lineno: ", str(thumbnail.getLineno())) if self.debug else True
-            thumbnail.scrollTextToLineno()
+            self.select_click(thumbnail, event.state, index = index, scroll = True)
+        elif not (event.state & (self.SEL_CTRL | self.SEL_SHIFT)):
+            self.selection_clear() # click on empty space deselects, like in the Explorer
 
     # 20260915 for better maintenace we convert the whole mechanism from callbacks to events
     def canvas_gallery_exclude(self, event): # react to own Button
@@ -3524,6 +3696,8 @@ class Dateimeister_support:
         t = Globals.dict_thumbnails[Globals.imagetype][event.filename]
         print(f"Dateimeister_support received state changed event, file: {t.getFile()} event-file: {event.filename} state: {t.getState()} new state: {event.state}") if self.debug else True
         t.setState(event.state)
+        # setState() does not touch the selection: a change of ONE file (context menu, FSImage, FSVideo, Duplicates)
+        # must not change which images are selected
         # when called by include_all / exclude_all we dont want historization for each thumbnail but only for the end result - which is done in include_all / exclude all
         if event.do_historize:
             self.historize_process()
@@ -3554,7 +3728,7 @@ class Dateimeister_support:
         if change_count > 0: # only if at least 1 has to be changed
             self.historize_process() # this is safe, because the event manager works synchronous
      
-    def canvas_image_exclude(self): # used for exclude and include
+    def canvas_image_exclude(self): # used for exclude and include, acts on the image under the mouse only
         print("Context menu exlude") if self.debug else True
         self.canvas_gallery_exclude(self.event)
 
@@ -3709,6 +3883,7 @@ class Dateimeister_support:
             self.button_include.config(state = DISABLED)
         else:
             self.button_include.config(state = NORMAL)
+        self.update_selection_buttons() # states changed: "exclude selected" / "include selected" may have to change
     # Ende undo / redo-Funktionen
 
     def button_duplicates(self):
