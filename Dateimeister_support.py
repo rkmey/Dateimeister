@@ -2629,6 +2629,7 @@ class Dateimeister_support:
             dist_text  = 10
             # distance from border for image-frame
             dist_frame = 20
+            frame_width = 3 # line width of the dotted frame around selected images
             if new_thumbnail_required:
                 state = INCLUDE # can be overridenn after new sort
             else: # use existing thumbnail
@@ -2687,10 +2688,10 @@ class Dateimeister_support:
                 north_east = (self.lastposition + image_width - dist_frame, dist_frame)
                 south_west = (self.lastposition + dist_frame, image_height - dist_frame)
                 south_east = (self.lastposition + image_width - dist_frame, image_height - dist_frame)
-                line_north = self.canvas_gallery.create_line(north_west, north_east, dash=(1, 1), fill = "red", tags="imageframe")
-                line_east  = self.canvas_gallery.create_line(north_east, south_east, dash=(1, 1), fill = "red", tags="imageframe")
-                line_south = self.canvas_gallery.create_line(south_west, south_east, dash=(1, 1), fill = "red", tags="imageframe")
-                line_west  = self.canvas_gallery.create_line(north_west, south_west, dash=(1, 1), fill = "red", tags="imageframe")
+                line_north = self.canvas_gallery.create_line(north_west, north_east, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
+                line_east  = self.canvas_gallery.create_line(north_east, south_east, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
+                line_south = self.canvas_gallery.create_line(south_west, south_east, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
+                line_west  = self.canvas_gallery.create_line(north_west, south_west, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
                 frameids = (line_north, line_east, line_south, line_west)
 
                 mts = os.stat(file).st_mtime
@@ -2765,10 +2766,10 @@ class Dateimeister_support:
                 north_east = (self.lastposition + image_width - dist_frame, dist_frame)
                 south_west = (self.lastposition + dist_frame, image_height - dist_frame)
                 south_east = (self.lastposition + image_width - dist_frame, image_height - dist_frame)
-                line_north = self.canvas_gallery.create_line(north_west, north_east, dash=(1, 1), fill = "red", tags="imageframe")
-                line_east  = self.canvas_gallery.create_line(north_east, south_east, dash=(1, 1), fill = "red", tags="imageframe")
-                line_south = self.canvas_gallery.create_line(south_west, south_east, dash=(1, 1), fill = "red", tags="imageframe")
-                line_west  = self.canvas_gallery.create_line(north_west, south_west, dash=(1, 1), fill = "red", tags="imageframe")
+                line_north = self.canvas_gallery.create_line(north_west, north_east, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
+                line_east  = self.canvas_gallery.create_line(north_east, south_east, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
+                line_south = self.canvas_gallery.create_line(south_west, south_east, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
+                line_west  = self.canvas_gallery.create_line(north_west, south_west, dash=(1, 1), fill = "red", width = frame_width, tags="imageframe")
                 frameids = (line_north, line_east, line_south, line_west)
                 mts = os.stat(file).st_mtime
 
