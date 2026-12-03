@@ -638,9 +638,15 @@ class Dateimeister_support:
           "WIDGET":tk.Button,"VAR":"button_exclude_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
           "CALLBACK":self.exclude_selected,"TEXT":"exclude selected","STATE":tk.DISABLED,"TT":"Exclude selected Images","FONT":self.text_font}
         dict_widgets["7"] = {
+          "WIDGET":tk.Button,"VAR":"button_print_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.print_selected_images,"TEXT":"print selected","STATE":tk.DISABLED,"TT":"Print selected Images","FONT":self.text_font}
+        dict_widgets["8"] = {
+          "WIDGET":tk.Button,"VAR":"button_show_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.show_selected_images,"TEXT":"show selected","STATE":tk.DISABLED,"TT":"show selected Images","FONT":self.text_font}
+        dict_widgets["9"] = {
           "WIDGET":tk.Button,"VAR":"button_exec","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
           "CALLBACK":self.button_exec_pressed,"TEXT":"Exec","STATE":tk.DISABLED,"TT":"Execute generated commands","FONT":self.text_font}
-        dict_widgets["8"] = {
+        dict_widgets["10"] = {
           "WIDGET":tk.Label,"VAR":"label_num","OFFSET":0.01,"RELH":relh_label,"RELW":relw_label,"ANCHOR":"CENTER","FONT":self.text_font,
           "TITLE":"'num Images', .3, START"}
         tools.create_widgets_from_dict(dict_widgets, self.Frame_mixed, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
@@ -1947,6 +1953,8 @@ class Dateimeister_support:
             self.button_include.config(state = DISABLED)
             self.button_include_sel.config(state = DISABLED)
             self.button_exclude_sel.config(state = DISABLED)
+            self.button_show_sel.config(state = DISABLED)
+            self.button_print_sel.config(state = DISABLED)
             self.button_exec.config(state = DISABLED)
             self.button_duplicates.config(state = DISABLED)
             self.label_num.config(text = "0")
@@ -2272,6 +2280,8 @@ class Dateimeister_support:
         self.button_include.config(state = DISABLED)
         self.button_include_sel.config(state = DISABLED)
         self.button_exclude_sel.config(state = DISABLED)
+        self.button_show_sel.config(state = DISABLED)
+        self.button_print_sel.config(state = DISABLED)
         self.button_exec.config(state = DISABLED)
         self.button_duplicates.config(state = DISABLED)
         self.button_select_all.config(state = NORMAL)
@@ -2957,6 +2967,8 @@ class Dateimeister_support:
         self.button_include.config(state = DISABLED)
         self.button_include_sel.config(state = DISABLED)
         self.button_exclude_sel.config(state = DISABLED)
+        self.button_show_sel.config(state = DISABLED)
+        self.button_print_sel.config(state = DISABLED)
         self.button_exec.config(state = DISABLED)
         self.button_duplicates.config(state = DISABLED)
         self.label_num.config(text = "0")
@@ -3563,12 +3575,20 @@ class Dateimeister_support:
         self.sel_imagetype = None
         self.update_selection_buttons()
 
+    def _can_show(self, t):
+        """Same condition as for 'Show' in the context menu."""
+        return t.getImage() != 0 and not t.is_broken()
+
+    def _can_print(self, t):
+        """Stills and RAWs can be printed directly. Videos are printed from the MyFSVideo window (frame has to be chosen there)."""
+        return not t.is_broken() and not t.is_video()
+
     def update_selection_buttons(self):
         """'exclude selected' needs at least one selected image that is included, 'include selected' one that is excluded
-        (same logic as for exclude all / include all in update_button_state)."""
+        (same logic as for exclude all / include all in update_button_state).
+        'show selected' needs one selected image that can be shown, 'print selected' one that can be printed."""
         thumbs = Globals.dict_thumbnails.get(Globals.imagetype, {}) if Globals.imagetype != "" else {}
-        can_exclude = False
-        can_include = False
+        can_exclude = can_include = can_show = can_print = False
         if self.sel_imagetype == Globals.imagetype:
             for f in self.selection:
                 t = thumbs.get(f)
@@ -3578,10 +3598,58 @@ class Dateimeister_support:
                     can_exclude = True
                 else:
                     can_include = True
-                if can_exclude and can_include:
+                can_show  = can_show  or self._can_show(t)
+                can_print = can_print or self._can_print(t)
+                if can_exclude and can_include and can_show and can_print:
                     break
         self.button_exclude_sel.config(state = NORMAL if can_exclude else DISABLED)
         self.button_include_sel.config(state = NORMAL if can_include else DISABLED)
+        self.button_show_sel.config(state = NORMAL if can_show else DISABLED)
+        self.button_print_sel.config(state = NORMAL if can_print else DISABLED)
+
+    SHOW_SELECTED_WARN = 10 # ask before opening more than this number of new detail windows
+
+    def _selected_thumbnails(self):
+        """Selected thumbnails in display order."""
+        if self.sel_imagetype != Globals.imagetype:
+            return []
+        return [t for t in self._sel_thumbs() if t.getFile() in self.selection]
+
+    def show_selected_images(self, *args):
+        """Button 'show selected': detail window (MyFSImage / MyFSVideo) for every selected image, in display order.
+        Already open windows are just activated (display_image does that)."""
+        targets = [t for t in self._selected_thumbnails() if self._can_show(t)]
+        def showfile(t): # same key as in display_image
+            f = t.getShowfile()
+            return t.getFile() if f == "none" else f
+        new = [t for t in targets if showfile(t) not in self.dict_file_image]
+        if len(new) > self.SHOW_SELECTED_WARN:
+            if not messagebox.askyesno("show selected", str(len(new)) + " Detailfenster öffnen?", parent = self.root):
+                return
+        for t in targets:
+            self.display_image(t)
+
+    def print_selected_images(self, *args):
+        """Button 'print selected': every selected still / RAW image goes to the print preview, in display order.
+        Videos are not printed directly (frame has to be chosen in the MyFSVideo window), they are reported."""
+        targets = self._selected_thumbnails()
+        result = {"printed": 0, "video": 0, "broken": 0, "raw_failed": 0}
+        self.root.config(cursor = "watch") # RAW conversion can take a while
+        self.root.update_idletasks()
+        try:
+            for t in targets:
+                result[self._print_thumbnail(t, single = False)] += 1
+        finally:
+            self.root.config(cursor = "")
+        parts = []
+        if result["video"]:
+            parts.append(str(result["video"]) + " Video(s): bitte im Detailfenster drucken (Frame wählen)")
+        if result["broken"]:
+            parts.append(str(result["broken"]) + " nicht lesbare Datei(en)")
+        if result["raw_failed"]:
+            parts.append(str(result["raw_failed"]) + " RAW-Datei(en) konnten nicht geladen werden")
+        if parts:
+            tools.info_box("Nicht gedruckt:\n" + "\n".join(parts), "print selected")
 
     def _set_state_selected(self, new_state):
         if self.sel_imagetype != Globals.imagetype:
@@ -3749,14 +3817,23 @@ class Dateimeister_support:
         """
         print("Context menu print") if self.debug else True
         t = self.get_thumbnail(self.event)
-        if t is None or t.is_broken():
+        if t is None:
             return
+        self._print_thumbnail(t, single = True)
+
+    def _print_thumbnail(self, t, single = True):
+        """Print one thumbnail (rules: see canvas_image_print). single=True: context menu (opens the video window,
+        reports a RAW error immediately). single=False: part of 'print selected', nothing modal here.
+        Returns "printed", "video", "broken" or "raw_failed"."""
+        if t.is_broken():
+            return "broken"
 
         if t.is_video():
             # Video: nur das Detail-Fenster oeffnen - der Nutzer entscheidet
             # dort, welcher Frame gedruckt wird.
-            self.display_image(t)
-            return
+            if single:
+                self.display_image(t)
+            return "video"
 
         if t.is_raw():
             # RAW: das eingebettete JPEG in Originalgroesse holen und als
@@ -3766,11 +3843,12 @@ class Dateimeister_support:
             import rawpy_loader
             pimg_pil = rawpy_loader.load_raw_embedded(t.getFile())
             if pimg_pil is None:
-                tools.info_box(
-                    f"RAW konnte nicht geladen werden: {t.getFile()}",
-                    "fehler"
-                )
-                return
+                if single: # in a batch the caller reports the failures together
+                    tools.info_box(
+                        f"RAW konnte nicht geladen werden: {t.getFile()}",
+                        "fehler"
+                    )
+                return "raw_failed"
             filename = os.path.join(
                 Globals.temp_files_path,
                 f"print_{uuid.uuid4().hex}.png"
@@ -3784,6 +3862,7 @@ class Dateimeister_support:
             "PrintRequestEvent",
             PrintRequestEvent(filename, self)
         )
+        return "printed"
 
     def canvas_video_restart(self):
         print("Context menu restart") if self.debug else True
