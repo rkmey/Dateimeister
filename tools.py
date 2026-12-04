@@ -45,6 +45,7 @@ try:
 except ImportError:
     FileKind = None
     detect = None
+    print(f"WARNING: magical_py not found, detection of Image types will not work. Pleas run 'pip install magical_py'")
 
 """
 Aliasse
