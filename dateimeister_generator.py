@@ -243,7 +243,7 @@ def process_file(root, filename, fullname, dateityp, indir, outdir, list_suffixe
     sourcefile = ""
     targetfile = ""
     file_suffix = os.path.splitext(filename)[1][1:].upper()
-    dict_suffixes_count[file_suffix] = dict_suffixes_count.get(file_suffix, 0) + 1
+    dict_suffixes_count.setdefault(file_suffix, set()).add(fullname)
     for suffix in list_suffixes:
         match = re.search(rf".*?\.{suffix}$", filename, re.IGNORECASE)
         if match:

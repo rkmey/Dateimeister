@@ -39,6 +39,13 @@ from PIL import Image, ImageTk, ExifTags
 import hashlib
 from io import BytesIO
 
+# checks file type from content not from suffix
+try:
+    from magical_py import FileKind, detect
+except ImportError:
+    FileKind = None
+    detect = None
+
 """
 Aliasse
 """
@@ -92,6 +99,94 @@ def count_files_recursive(path, prune=None):
         total += len(files)
     return total
 
+
+# Mapping: erkannte FileKinds -> (Typname, empfohlener process_type)
+# None als process_type = nicht verarbeitbar / kein Bild
+_IMAGE_KIND_MAP = {}
+if FileKind is not None:
+    _IMAGE_KIND_MAP = {
+        FileKind.Png:    ("PNG",    "JPEG"),
+        FileKind.Jpg:    ("JPEG",   "JPEG"),
+        FileKind.GIF:    ("GIF",    "JPEG"),
+        FileKind.WEBP:   ("WEBP",   "JPEG"),
+        FileKind.Bitmap: ("BMP",    "JPEG"),
+        FileKind.Tiff:   ("TIFF",   "JPEG"),
+        FileKind.IsoMedia:               ("MP4/MOV", "VIDEO"),
+        FileKind.MatroskaMediaContainer: ("MKV/WEBM", "VIDEO"),
+        FileKind.MpegProgramStream:      ("MPG",     "VIDEO"),
+    }
+
+# only these suffixes are canditates for further investigation. .txt will not be checked forinstance
+POSSIBLE_IMAGE_SUFFIXES = {
+    # Standard-Bildformate
+    ".jpg", ".jpeg", ".png", ".gif", ".webp",
+    ".tif", ".tiff", ".bmp",
+
+    # RAW-Formate
+    ".nef", ".nrw",
+    ".cr2", ".cr3",
+    ".arw", ".srf", ".sr2",
+    ".raf", ".orf", ".rw2",
+    ".pef", ".dng", ".rwl",
+    ".srw", ".3fr", ".fff",
+
+    # Videoformate
+    ".avi", ".mp4", ".mov", ".mkv", ".webm",
+    ".mpg", ".mpeg", ".m4v", ".mts", ".m2ts",
+    ".3gp",
+}
+
+def is_processable_image(path: str):
+    """Prueft, ob path eine Datei ist, die Dateimeister prinzipiell verarbeiten koennte.
+
+    Rueckgabe: (True, typname, process_type) bei Erfolg,
+               (False, None, None) wenn keine verarbeitbare Image-/Videodatei.
+    """
+
+    # 0. Endung pruefen
+    suffix = os.path.splitext(path)[1].lower()
+    if suffix not in POSSIBLE_IMAGE_SUFFIXES:
+        return (False, None, None)
+
+    # 1. Magic-Bytes-Erkennung
+    if detect is not None:
+        try:
+            kind = detect(path)
+        except OSError:
+            kind = None
+
+        # TIFF zuerst auf RAW pruefen (z.B. Nikon NEF)
+        if kind == FileKind.Tiff:
+            try:
+                import rawpy
+                with rawpy.imread(path):
+                    return (True, "RAW", "RAW")
+            except Exception:
+                pass
+
+        if kind is not None and kind in _IMAGE_KIND_MAP:
+            typname, process_type = _IMAGE_KIND_MAP[kind]
+            return (True, typname, process_type)
+
+    # 2. AVI-Erkennung anhand des Datei-Headers
+    try:
+        with open(path, "rb") as f:
+            header = f.read(12)
+
+        if header[:4] == b"RIFF" and header[8:12] == b"AVI ":
+            return (True, "AVI", "VIDEO")
+    except OSError:
+        pass
+
+    # 3. RAW-Fallback
+    try:
+        import rawpy
+        with rawpy.imread(path):
+            return (True, "RAW", "RAW")
+    except Exception:
+        pass
+
+    return (False, None, None)
 
 def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor): 
     """

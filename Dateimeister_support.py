@@ -1996,6 +1996,26 @@ class Dateimeister_support:
         else:
             self.button_select_all.config(state = DISABLED)
 
+ 
+    def get_camera_suffixes(self, camera=None, only_types=None):
+        """Set aller Suffixe (gross geschrieben) der angegebenen Kamera.
+        camera:     Kameraname; None = aktuell in o_camera gewaehlte Kamera
+        only_types: iterable semantischer Typen (z. B. Globals.imagetypes_selected);
+                    None = alle Typen der Kamera"""
+        if camera is None:
+            camera = self.o_camera.get()
+        cam = self.dict_cameras.get(camera.upper(), {})
+        if only_types is None:
+            only_types = cam.keys()
+        suffixes = set()
+        for t in only_types:
+            raw = cam.get(t, "")
+            for s in raw.split(","):
+                s = s.strip().upper()
+                if s:
+                    suffixes.add(s.upper())
+        return suffixes
+
     def generate(self, *args):
         """Oeffentlicher Einstiegspunkt fuer Generate.
 
@@ -2210,10 +2230,8 @@ class Dateimeister_support:
                 # the type-specific relpaths are in dict_relpath_by_type
                 self.dict_relpath[combined][rp] = relpath[rp]
             for suffix in sc:
-                # makes entries where needed and increments existing entries by count(usually suffixes belong to just 1 type, so this will not happen)
-                self.dict_suffixes_count.setdefault(combined, {})[suffix] = (
-                    self.dict_suffixes_count[combined].get(suffix, 0) + sc.get(suffix, 0)
-                )
+                d = self.dict_suffixes_count.setdefault(combined, {})
+                d.setdefault(suffix, set()).update(sc[suffix])
 
             # collect duplicates per type and store them under the combined key
             for src, tgt in st.items():
@@ -2256,7 +2274,21 @@ class Dateimeister_support:
         self.dict_gen_files_delrelpath[combined] = os.path.join(
             Globals.datadir, Globals.cmd_files_subdir, "_delrelpath_" + combined + '.cmd')
 
-        print("dict-suffixes-count: " + str(self.dict_suffixes_count))
+        print("dict-suffixes-count: " + str(self.dict_suffixes_count)) if self.debug else True
+        # check for each suffix found if camera supports type
+        camera_suffixes = self.get_camera_suffixes(camera=thiscamera)
+        for s in self.dict_suffixes_count[combined]:
+            if s not in camera_suffixes:
+                set_files = self.dict_suffixes_count[combined][s]
+                n = len(set_files)
+                first_in_set = next(iter(set_files), None)
+                if first_in_set:                
+                    is_image, t, p = tools.is_processable_image(first_in_set)
+                    if is_image:
+                        print(f"suffix {s} with {n} files not in camera {thiscamera}, type is {t}, process_type is {p}, example:{first_in_set}")
+                    else:
+                        print(f"suffix {s} with {n} files not in camera {thiscamera}, not an image, example:{first_in_set}")
+        
         # fill the listbox if newly generated
         if not Globals.generated:
             # build dict_gen_files_keys parallel to the listbox (pure type names)
