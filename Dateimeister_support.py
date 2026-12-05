@@ -458,50 +458,80 @@ class Dateimeister_support:
         d_s = self.label_outdir.winfo_height() / self.frame_outdir.winfo_height() # distance from south
         tools.place_box_with_scrollbars(self, self.frame_outdir, self.listbox_outdir, HI, VI, .03, d_n, .005, d_s + .005, .005)
 
-
-        # Frame_text with elements (text1, ...)
+        # Frame_text with elements (text1, ...) and frame for some labels
+        
         self.frame_text = tk.Frame(self.root)
-        self.frame_text.place(relx=0.29, rely=0.25, relheight=0.42, relwidth=0.705)
         self.frame_text.configure(relief='flat', background = tools._bgcolor)
         self.frame_text.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        self.frame_labels = tk.Frame(self.root)
+        self.frame_labels.configure(relief='flat', background = tools._bgcolor)
+        self.frame_labels.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        label_h = 0.025 # strip for the labels above the text boxes (was 5 % of frame_text before)
+        self.frame_labels.place(relx=0.29, rely=0.25, relheight=label_h, relwidth=0.705)
+        self.frame_text.place(relx=0.29, rely=0.25 + label_h, relheight=0.42 - label_h, relwidth=0.705)
+
         self.frame_text.update()
-        # scrollbar width as fraction of frame-width
-        rel_width_sb_x = self.frame_text.winfo_width() / self.root.winfo_width() * .01 # width relative to x 
-        rel_width_sb_y = rel_width_sb_x * self.frame_text.winfo_width() / self.frame_text.winfo_height() # width relative to y 
-        print("Frame1: relwidth_x is {:.4f}({:d}), relwidth_y is {:.4f}({:d})".format(rel_width_sb_x, self.frame_text.winfo_width(), rel_width_sb_y, self.frame_text.winfo_height())) if self.debug else True
 
-        self.frame_text_label_height = .05
-        self.l_label1 = tk.Label(self.frame_text)
-        self.l_label1.place(relx=0.0, rely=0.0, relheight=self.frame_text_label_height, relwidth=1)
-        self.l_label1.configure(font=self.text_font, background = tools._bgcolor)
-
-        self.t_text1 = tk.Text(self.frame_text)
-        self.t_text1.place(relx=0.0, rely=self.frame_text_label_height, relheight=1-self.frame_text_label_height-rel_width_sb_y, relwidth=1-rel_width_sb_x)
-        self.t_text1.configure(background="white")
-        self.t_text1.configure(exportselection=False)
-        self.t_text1.configure(font = self.text_font)
-        self.t_text1.configure(wrap="none")
-        # set font
-        #font_tuple = ("Lucida Console", 10, "normal")
-        self.t_text1.config(font = self.text_font)
+        # now create 2 frames as subframes for file text box and messages textbox
+        relw = .7 # relative width of text widgets relw belongs to text1, 1-relw belongs to text2
+        # frame_text1 (on the right side because the messages in the other textbox belong to the generate process
+        self.frame_text1 = tk.Frame(self.frame_text)
+        self.frame_text1.place(relx=0.3, rely=0.0, relheight=1, relwidth=relw)
+        self.frame_text1.configure(relief='flat', background = tools._bgcolor)
+        self.frame_text1.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+        self.frame_text1.update()
+        # now create t_text1
+        self.t_text1 = tk.Text(self.frame_text1)
+        VS = Scrollbar(self.frame_text1)
+        VS.config(command=self.t_text1.yview)
+        self.t_text1.config(yscrollcommand=VS.set)
+        HS = Scrollbar(self.frame_text1, orient=HORIZONTAL)
+        HS.config(command=self.t_text1.xview)
+        self.t_text1.config(xscrollcommand=HS.set)
+        self.frame_text1.update()
+        tools.place_box_with_scrollbars(self, self.frame_text1, self.t_text1, HS, VS, .05 * (1-relw), .0, .0, .0, .0)
+        self.t_text1.configure(background="white", font="self.text_font",
+                                   exportselection=False,
+                                   foreground="black",
+                                   highlightbackground="#d9d9d9",
+                                   highlightcolor="black",
+                                   insertbackground="black",
+                                   selectbackground="#c4c4c4",
+                                   selectforeground="black",
+                                   wrap="none")
         self.t_text1.tag_configure("normal_include", foreground="black", background = "white")
         self.t_text1.tag_configure("select_include", foreground="red", background = "white")
         self.t_text1.tag_configure("normal_exclude", foreground="lightgrey", background = "darkgrey")
         self.t_text1.tag_configure("select_exclude", foreground="red", background = "darkgrey")
 
-        # Scrollbars for text1
-        self.V = Scrollbar(self.frame_text)
-        self.V.place(relx = 1, rely = self.frame_text_label_height, relheight = 1-self.frame_text_label_height-rel_width_sb_y, relwidth = rel_width_sb_x, anchor = tk.NE)
-        self.V.config(command=self.t_text1.yview)
-        self.t_text1.config(yscrollcommand=self.V.set)
-        self.V.update()
-               
-        self.H = Scrollbar(self.frame_text, orient = HORIZONTAL)
-        self.H.place(relx = 0, rely = 1, relheight = rel_width_sb_y, relwidth = 1-rel_width_sb_x, anchor = tk.SW)
-        self.H.config(command=self.t_text1.xview)
-        self.t_text1.config(xscrollcommand=self.H.set)  
-        self.H.update()
-        
+        # frame_text2 (on the left side because the messages in the textbox belong to the generate process
+        self.frame_text2 = tk.Frame(self.frame_text)
+        self.frame_text2.place(relx=0.0, rely=0.0, relheight=1, relwidth=1-relw)
+        self.frame_text2.configure(relief='flat', background = tools._bgcolor)
+        self.frame_text2.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+        self.frame_text1.update()
+        # now create lb_messages
+        self.lb_messages = tk.Listbox(self.frame_text2)
+        VM = Scrollbar(self.frame_text2)
+        VM.config(command=self.lb_messages.yview)
+        self.lb_messages.config(yscrollcommand=VM.set)
+        HM = Scrollbar(self.frame_text2, orient=HORIZONTAL)
+        HM.config(command=self.lb_messages.xview)
+        self.lb_messages.config(xscrollcommand=HM.set)
+        self.frame_text2.update()
+        tools.place_box_with_scrollbars(self, self.frame_text2, self.lb_messages, HM, VM, .05 * relw, .0, .0, .0, .0)
+        self.lb_messages.configure(background="white", font="self.text_font")
+
+        # one label above each box, same x / width as frame_text2 (lb_messages) and frame_text1 (t_text1)
+        self.label_messages = tk.Label(self.frame_labels, anchor='w') # above lb_messages
+        self.label_messages.place(relx=0.0, rely=0.0, relheight=1, relwidth=1-relw)
+        self.label_messages.configure(font=self.text_font, background = tools._bgcolor)
+        self.l_label1 = tk.Label(self.frame_labels, anchor='w') # above t_text1 (file list)
+        self.l_label1.place(relx=1-relw, rely=0.0, relheight=1, relwidth=relw)
+        self.l_label1.configure(font=self.text_font, background = tools._bgcolor)
+
         # we create buttons for camera selection etc in a column (vertical)
         #set some defaults
         relw_button = 0.975
@@ -742,7 +772,7 @@ class Dateimeister_support:
         
         self.label_indir.config(text = self.default_indir)   # may be overridden later with first listbox entry
         self.label_outdir.config(text = self.default_outdir) # may be overridden later with first listbox entry
-        self.l_label1.config(text = "Messages")
+        self.reset_output_labels()
         self.label_num.config(text = "0")
         self.dict_gen_files = {}
         self.dict_gen_files_delete = {}
@@ -1163,17 +1193,6 @@ class Dateimeister_support:
             self.height = new_height
             self.text_font.configure(size=tools.calc_fontsize(self.physical_width, self.physical_height, self.width, self.height, self.debug))
             self.font_fitter.fit(self.root)
-
-            # adjust some widgets
-            rel_width_sb_x = self.frame_text.winfo_width() / self.root.winfo_width() * .01 # width relative to x
-            rel_width_sb_y = rel_width_sb_x * self.frame_text.winfo_width() / self.frame_text.winfo_height() # width relative to y
-            print("Frame1: relwidth_x is {:.4f}({:d}), relwidth_y is {:.4f}({:d})".format(rel_width_sb_x, self.frame_text.winfo_width(), rel_width_sb_y, self.frame_text.winfo_height())) if self.debug else True
-            self.V.place(relx = 1, rely = self.frame_text_label_height, relheight = 1-self.frame_text_label_height-rel_width_sb_y, relwidth = rel_width_sb_x, anchor = tk.NE)
-            self.H.place(relx = 0, rely = 1, relheight = rel_width_sb_y, relwidth = 1-rel_width_sb_x, anchor = tk.SW)
-            self.V.update()
-            self.H.update()
-            self.t_text1.place(relx=0.0, rely=self.frame_text_label_height, relheight=1-self.frame_text_label_height-rel_width_sb_y, relwidth=1-rel_width_sb_x)
-            self.t_text1.update()
 
             # Nur neu zeichnen, wenn ein vollstaendiger Anzeigezustand fuer den
             # aktuellen Key existiert. Waehrend generate() laeuft (oder nach
@@ -1946,6 +1965,8 @@ class Dateimeister_support:
             self.button_undo.config(state = DISABLED)    
             self.button_redo.config(state = DISABLED)
             self.clear_text(self.t_text1)
+            self.clear_text(self.lb_messages)
+            self.reset_output_labels()
             self.canvas_gallery.delete("all")
             self.filemenu.entryconfig(MENUITEM_FILE_OPEN_CONFIG, state=DISABLED)
             self.filemenu.entryconfig(MENUITEM_FILE_OPEN_APPLY_CONFIG, state=DISABLED)
@@ -2098,6 +2119,7 @@ class Dateimeister_support:
         owndir = os.getcwd()
 
         self.clear_text(self.t_text1)
+        self.clear_text(self.lb_messages)
         self.canvas_gallery.delete("all")
 
         # we try to open the templatefile. we do it here because one does not have to stop the program when file not found.
@@ -2112,6 +2134,7 @@ class Dateimeister_support:
             self.button_undo.config(state = DISABLED)
             self.button_redo.config(state = DISABLED)
             self.clear_textbox(self.lb_gen)
+            self.clear_text(self.lb_messages)
 
             self.dict_gen_files = {}
             self.dict_gen_files_delete = {}
@@ -2264,8 +2287,6 @@ class Dateimeister_support:
 
         self.collect_jpeg_companions()
 
-        self.l_label1.config(text = "Output from Dateimeister")
-
         # cmd file names for the combined key (one file for all types)
         self.dict_gen_files[combined] = os.path.join(
             Globals.datadir, Globals.cmd_files_subdir, "_copy_" + combined + '.cmd')
@@ -2274,7 +2295,6 @@ class Dateimeister_support:
         self.dict_gen_files_delrelpath[combined] = os.path.join(
             Globals.datadir, Globals.cmd_files_subdir, "_delrelpath_" + combined + '.cmd')
 
-        print("dict-suffixes-count: " + str(self.dict_suffixes_count)) if self.debug else True
         # check for each suffix found if camera supports type
         camera_suffixes = self.get_camera_suffixes(camera=thiscamera)
         for s in self.dict_suffixes_count[combined]:
@@ -2285,9 +2305,10 @@ class Dateimeister_support:
                 if first_in_set:                
                     is_image, t, p = tools.is_processable_image(first_in_set)
                     if is_image:
-                        print(f"suffix {s} with {n} files not in camera {thiscamera}, type is {t}, process_type is {p}, example:{first_in_set}")
+                        s = (f"suffix {s} with {n} files not in camera {thiscamera}, type is {t}, process_type is {p}, example:{first_in_set}")
                     else:
-                        print(f"suffix {s} with {n} files not in camera {thiscamera}, not an image, example:{first_in_set}")
+                        s = (f"suffix {s} with {n} files not in camera {thiscamera}, not an image, example:{first_in_set}")
+                    self.lb_messages.insert(END, s)
         
         # fill the listbox if newly generated
         if not Globals.generated:
@@ -2992,6 +3013,8 @@ class Dateimeister_support:
         self.button_redo.config(state = DISABLED)
         self.selection_reset()
         self.clear_text(self.t_text1)
+        self.clear_text(self.lb_messages)
+        self.reset_output_labels()
         self.canvas_gallery.delete("all")
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_CONFIG, state=DISABLED)
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_APPLY_CONFIG, state=DISABLED)
@@ -4070,9 +4093,17 @@ class Dateimeister_support:
         # clears dict or list on 2nd level
         if key in d:
             d[key].clear()
-        
+
+    def reset_output_labels(self):
+        """Headings above lb_messages / t_text1 back to the initial state (nothing generated yet)."""
+        self.label_messages.config(text = "Messages")
+        self.l_label1.config(text = "")
+
     def clear_text(self, o):
-        o.delete(1.0, 'end')
+        if isinstance(o, tk.Listbox):
+            o.delete(0, END)
+        else:
+            o.delete(1.0, 'end')        
 
     def insert_text(self, o, str):
         o.insert('end', str)
