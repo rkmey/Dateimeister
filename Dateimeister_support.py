@@ -472,26 +472,41 @@ class Dateimeister_support:
         self.frame_labels.place(relx=0.29, rely=0.25, relheight=label_h, relwidth=0.705)
         self.frame_text.place(relx=0.29, rely=0.25 + label_h, relheight=0.42 - label_h, relwidth=0.705)
 
+        # the paned windo with listbox messages and text from generator
         self.frame_text.update()
+        self.pw = ttk.PanedWindow(self.frame_text, orient=tk.HORIZONTAL)
+        self.pw.place(relx=0.0, rely=0.0, relheight=1, relwidth=1)
 
-        # now create 2 frames as subframes for file text box and messages textbox
-        relw = .7 # relative width of text widgets relw belongs to text1, 1-relw belongs to text2
-        # frame_text1 (on the right side because the messages in the other textbox belong to the generate process
-        self.frame_text1 = tk.Frame(self.frame_text)
-        self.frame_text1.place(relx=0.3, rely=0.0, relheight=1, relwidth=relw)
-        self.frame_text1.configure(relief='flat', background = tools._bgcolor)
-        self.frame_text1.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-        self.frame_text1.update()
+        self.pw_left  = tk.Frame(self.pw)
+        self.pw_right = tk.Frame(self.pw)
+
+        self.pw.add(self.pw_left)
+        self.pw.add(self.pw_right)
+        self.pw.update()
+        relw_pw = .3
+
+        def init_sash():
+            width = self.pw.winfo_width()
+            pos = int(width * relw_pw)
+            print(f"pw width {width}, pos expected {pos}") if self.debug else True
+            self.pw.sashpos(0, pos)
+
+        #self.root.after(100, init_sash)
+        init_sash()
+        self.pw_left.update()
+        self.pw_right.update()
+
         # now create t_text1
-        self.t_text1 = tk.Text(self.frame_text1)
-        VS = Scrollbar(self.frame_text1)
-        VS.config(command=self.t_text1.yview)
-        self.t_text1.config(yscrollcommand=VS.set)
-        HS = Scrollbar(self.frame_text1, orient=HORIZONTAL)
-        HS.config(command=self.t_text1.xview)
-        self.t_text1.config(xscrollcommand=HS.set)
-        self.frame_text1.update()
-        tools.place_box_with_scrollbars(self, self.frame_text1, self.t_text1, HS, VS, .05 * (1-relw), .0, .0, .0, .0)
+        self.t_text1 = tk.Text(self.pw_right)
+        self.VS = Scrollbar(self.pw_right)
+        self.VS.config(command=self.t_text1.yview)
+        self.t_text1.config(yscrollcommand=self.VS.set)
+        self.HS = Scrollbar(self.pw_right, orient=HORIZONTAL)
+        self.HS.config(command=self.t_text1.xview)
+        self.t_text1.config(xscrollcommand=self.HS.set)
+        self.pw_right.update()
+        #tools.place_box_with_scrollbars(self, self.pw_right, self.t_text1, self.HS, self.VS, .05 * (relw_pw), .0, .0, .0, .0)
+        tools.grid_box_with_scrollbars(self.pw_right, self.t_text1, self.HS, self.VS)
         self.t_text1.configure(background="white", font="self.text_font",
                                    exportselection=False,
                                    foreground="black",
@@ -506,30 +521,26 @@ class Dateimeister_support:
         self.t_text1.tag_configure("normal_exclude", foreground="lightgrey", background = "darkgrey")
         self.t_text1.tag_configure("select_exclude", foreground="red", background = "darkgrey")
 
-        # frame_text2 (on the left side because the messages in the textbox belong to the generate process
-        self.frame_text2 = tk.Frame(self.frame_text)
-        self.frame_text2.place(relx=0.0, rely=0.0, relheight=1, relwidth=1-relw)
-        self.frame_text2.configure(relief='flat', background = tools._bgcolor)
-        self.frame_text2.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-        self.frame_text1.update()
+        self.pw_left.update()
         # now create lb_messages
-        self.lb_messages = tk.Listbox(self.frame_text2)
-        VM = Scrollbar(self.frame_text2)
-        VM.config(command=self.lb_messages.yview)
-        self.lb_messages.config(yscrollcommand=VM.set)
-        HM = Scrollbar(self.frame_text2, orient=HORIZONTAL)
-        HM.config(command=self.lb_messages.xview)
-        self.lb_messages.config(xscrollcommand=HM.set)
-        self.frame_text2.update()
-        tools.place_box_with_scrollbars(self, self.frame_text2, self.lb_messages, HM, VM, .05 * relw, .0, .0, .0, .0)
+        self.lb_messages = tk.Listbox(self.pw_left)
+        self.VM = Scrollbar(self.pw_left)
+        self.VM.config(command=self.lb_messages.yview)
+        self.lb_messages.config(yscrollcommand=self.VM.set)
+        self.HM = Scrollbar(self.pw_left, orient=HORIZONTAL)
+        self.HM.config(command=self.lb_messages.xview)
+        self.lb_messages.config(xscrollcommand=self.HM.set)
+        self.pw_left.update()
+        #tools.place_box_with_scrollbars(self, self.pw_left, self.lb_messages, self.HM, self.VM, .05 * (1-relw_pw), .0, .0, .0, .0)
+        tools.grid_box_with_scrollbars(self.pw_left, self.lb_messages, self.HM, self.VM)
         self.lb_messages.configure(background="white", font="self.text_font")
 
         # one label above each box, same x / width as frame_text2 (lb_messages) and frame_text1 (t_text1)
         self.label_messages = tk.Label(self.frame_labels, anchor='w') # above lb_messages
-        self.label_messages.place(relx=0.0, rely=0.0, relheight=1, relwidth=1-relw)
+        self.label_messages.place(relx=0.0, rely=0.0, relheight=1, relwidth=1-relw_pw)
         self.label_messages.configure(font=self.text_font, background = tools._bgcolor)
         self.l_label1 = tk.Label(self.frame_labels, anchor='w') # above t_text1 (file list)
-        self.l_label1.place(relx=1-relw, rely=0.0, relheight=1, relwidth=relw)
+        self.l_label1.place(relx=relw_pw, rely=0.0, relheight=1, relwidth=1-relw_pw)
         self.l_label1.configure(font=self.text_font, background = tools._bgcolor)
 
         # we create buttons for camera selection etc in a column (vertical)
@@ -1193,7 +1204,15 @@ class Dateimeister_support:
             self.height = new_height
             self.text_font.configure(size=tools.calc_fontsize(self.physical_width, self.physical_height, self.width, self.height, self.debug))
             self.font_fitter.fit(self.root)
-
+            
+            # resize scrollbars placed by grid
+            fontsize = abs(self.text_font.cget("size"))
+            sb_width = max(12, int(fontsize * 1.7))
+            self.VS.config(width=sb_width)
+            self.HS.config(width=sb_width)
+            self.VM.config(width=sb_width)
+            self.HM.config(width=sb_width)            
+            
             # Nur neu zeichnen, wenn ein vollstaendiger Anzeigezustand fuer den
             # aktuellen Key existiert. Waehrend generate() laeuft (oder nach
             # state_gen_required), ist Globals.imagetype zwar gesetzt, aber

@@ -459,6 +459,18 @@ def place_box_with_scrollbars(caller, frame, element, sb_h, sb_v, rw, d_n, d_e, 
     else:
         sb_v.place_forget()
 
+""" 
+does the same thing as place_box_with_scrollbars using grid
+"""
+def grid_box_with_scrollbars(frame, widget, hs, vs):
+    frame.grid_rowconfigure(0, weight=1)
+    frame.grid_columnconfigure(0, weight=1)
+
+    widget.grid(row=0, column=0, sticky="nsew")
+    vs.grid(row=0, column=1, sticky="ns")
+    hs.grid(row=1, column=0, sticky="ew")
+
+
 # ------------------------------------------------------------------------------
 # Verzeichnispruefung (auch fuer Netzlaufwerke): schnell und ohne die GUI zu blockieren
 # ------------------------------------------------------------------------------
