@@ -55,6 +55,7 @@ import Dateimeister_FSVideo as FV
 import Dateimeister_exec as DM
 import Dateimeister_Duplicates as DD
 import Dateimeister_camera as DCAM
+import Dateimeister_camera_autocreate as CAMAUTO
 
 
 import Tooltip as TT
@@ -112,7 +113,7 @@ def companion_key(sourcefile, firstname):
     folder = os.path.normcase(os.path.normpath(os.path.dirname(sourcefile)))
     return (folder, firstname.upper())
 
-class Dateimeister_support:
+class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
     def __init__(self, root, debug):
         if root is None:
             self.root = tk.Toplevel()
@@ -534,6 +535,7 @@ class Dateimeister_support:
         #tools.place_box_with_scrollbars(self, self.pw_left, self.lb_messages, self.HM, self.VM, .05 * (1-relw_pw), .0, .0, .0, .0)
         tools.grid_box_with_scrollbars(self.pw_left, self.lb_messages, self.HM, self.VM)
         self.lb_messages.configure(background="white", font="self.text_font")
+        self.camauto_init() # double click / Return / context menu: create camera entries from the messages (see Dateimeister_camera_autocreate)
 
         # one label above each box, same x / width as frame_text2 (lb_messages) and frame_text1 (t_text1)
         self.label_messages = tk.Label(self.frame_labels, anchor='w') # above lb_messages
@@ -2318,6 +2320,7 @@ class Dateimeister_support:
         camera_suffixes = self.get_camera_suffixes(camera=thiscamera)
         for s in self.dict_suffixes_count[combined]:
             if s not in camera_suffixes:
+                suffix_found = s
                 set_files = self.dict_suffixes_count[combined][s]
                 n = len(set_files)
                 first_in_set = next(iter(set_files), None)
@@ -2328,6 +2331,8 @@ class Dateimeister_support:
                     else:
                         s = (f"suffix {s} with {n} files not in camera {thiscamera}, not an image, example:{first_in_set}")
                     self.lb_messages.insert(END, s)
+                    if is_image:
+                        self.camauto_register_message(suffix_found, t, p) # selectable for "add to camera"
         
         # fill the listbox if newly generated
         if not Globals.generated:
@@ -4121,6 +4126,8 @@ class Dateimeister_support:
     def clear_text(self, o):
         if isinstance(o, tk.Listbox):
             o.delete(0, END)
+            if o is getattr(self, "lb_messages", None):
+                self.lb_messages_suffix = {} # indices of the old messages are no longer valid
         else:
             o.delete(1.0, 'end')        
 
