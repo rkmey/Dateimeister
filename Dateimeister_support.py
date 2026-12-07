@@ -542,12 +542,27 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.camauto_init() # double click / Return / context menu: create camera entries from the messages (see Dateimeister_camera_autocreate)
 
         # one label above each box, same x / width as frame_text2 (lb_messages) and frame_text1 (t_text1)
-        self.label_messages = tk.Label(self.frame_labels, anchor='w') # above lb_messages
-        self.label_messages.place(relx=0.0, rely=0.0, relheight=1, relwidth=1-relw_pw)
-        self.label_messages.configure(font=self.text_font, background = tools._bgcolor)
-        self.l_label1 = tk.Label(self.frame_labels, anchor='w') # above t_text1 (file list)
-        self.l_label1.place(relx=relw_pw, rely=0.0, relheight=1, relwidth=1-relw_pw)
-        self.l_label1.configure(font=self.text_font, background = tools._bgcolor)
+        # buttons for create camera entries from messages, undo, redo
+
+        relw_button = .03
+        relh_button = 1
+        relw_label  = .05
+        relh_label  = 1
+        dict_widgets = {}
+        dict_widgets["1"] = {
+          "WIDGET":tk.Button,"VAR":"button_cam_create","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.cam_button_create,"TEXT":"Create","STATE":tk.DISABLED,"TT":"Create missing entries for selected","FONT":self.text_font}
+        dict_widgets["2"] = {
+          "WIDGET":tk.Button,"VAR":"button_cam_undo","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.cam_button_undo,"TEXT":"Undo","STATE":tk.DISABLED,"TT":"Undo Create missing entries for selected","FONT":self.text_font}
+        dict_widgets["3"] = {
+          "WIDGET":tk.Button,"VAR":"button_cam_redo","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.cam_button_redo,"TEXT":"Redo","STATE":tk.DISABLED,"TT":"Redo Create missing entries for selected","FONT":self.text_font}
+        dict_widgets["4"] = {
+          "WIDGET":tk.Label,"VAR":"label_messages","OFFSET":0.0,"RELH":1,"RELW":relw_label,"ANCHOR":"START","FONT":self.text_font}
+        dict_widgets["5"] = {
+          "WIDGET":tk.Label,"VAR":"l_label1","OFFSET":0.0,"RELH":relh_label,"RELW":6 * relw_label,"ANCHOR":"START","FONT":self.text_font}
+        tools.create_widgets_from_dict(dict_widgets, self.frame_labels, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         # we create buttons for camera selection etc in a column (vertical)
         #set some defaults
@@ -661,7 +676,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         relh_button = 0.8
         relw_entry = 0.8
         relh_entry = 0.8
-        relw_label = 0.8
+        relw_label = 1.3
         relh_label = 0.8
         offset_entry = .01
 
@@ -920,11 +935,11 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             class_params={
                 "Label": {
                     "pad_x": 2,
-                    "min_size": 9
+                    "min_size": 8
                 },
                 "Button": {
                     "pad_x": 2,
-                    "min_size": 9
+                    "min_size": 8
                 }
             }
         )
@@ -1936,6 +1951,16 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         a = 0
         #self.stop_all_players()
         
+    def cam_button_create(self, *args):
+        self.camauto_add_selected()
+        
+    def cam_button_undo(self, *args):
+        self.camauto_undo()
+
+    def cam_button_redo(self, *args):
+        self.camauto_redo()
+
+
     def Press_indir(self, *args):
         indir = fd.askdirectory()
         print ("indir %s" % indir) if self.debug else True
@@ -2324,6 +2349,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
 
         # check for each suffix found if camera supports type
         camera_suffixes = self.get_camera_suffixes(camera=thiscamera)
+        num_camauto = 0
         for s in self.dict_suffixes_count[combined]:
             if s not in camera_suffixes:
                 suffix_found = s
@@ -2339,6 +2365,11 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                     self.lb_messages.insert(END, s)
                     if is_image:
                         self.camauto_register_message(suffix_found, t, p) # selectable for "add to camera"
+                        num_camauto += 1
+        if num_camauto > 0:
+            self.button_cam_create.config(state = NORMAL)
+            self.button_cam_undo.config(state = NORMAL)
+            self.button_cam_redo.config(state = NORMAL)
         
         # fill the listbox if newly generated
         if not Globals.generated:

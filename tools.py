@@ -245,7 +245,7 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
     elif p_orientation.upper() == "VERTICAL":
         orientation = p_orientation.upper()
     else:
-        raise ValueError("{:s}.{:s}: {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, "wrong orientation", p_orientation,
+        raise ValueError("{:s}.{:s}: {:s} {:s} ({!r})".format(__name__, inspect.currentframe().f_code.co_name, "wrong orientation", p_orientation,
           "represents a hidden bug, do not catch this"))
 
     for i in dict_widgets:
@@ -774,7 +774,7 @@ returns true if partially visible othewise false
 def is_visible(canvas, item):
     bbox = canvas.bbox(item)
     if bbox is None:
-        info_box("object {:s} does not exist".format(item))  # object does not exist
+        info_box(f"object {item} does not exist")  # object does not exist
         return False
     x1, y1, x2, y2 = bbox
 
