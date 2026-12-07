@@ -5,7 +5,8 @@
 Der User waehlt in lb_messages eine oder mehrere Zeilen "suffix XYZ ... not in camera ..., type is T, process_type is P"
 und startet das Anlegen per Doppelklick, Return oder Kontextmenue. Pro Suffix gilt:
   - Gibt es bei der aktuellen Kamera einen Typ, dessen Name dem process_type entspricht -> Suffix + process_image dort anlegen.
-  - Sonst Typ mit dem Namen des process_type anlegen, subdir = process_type.
+  - Sonst Typ mit dem Namen des process_type anlegen, subdir = process_type - ausser der Ordner ist bei dieser
+    Kamera schon vergeben (z.B. 'raw'): dann wird diese Schreibweise uebernommen, kein zweiter Ordner 'RAW'.
   - Hat ein vorhandener Typ noch kein subdir, wird es auf den process_type gesetzt (sonst fragt der Camera-Dialog danach).
 
 Undo / Redo: Eigene Historie (Undo_Redo_Registry) mit XML-Snapshots, getrennt von der Thumbnail-Historie des
@@ -77,11 +78,18 @@ class CameraAutoCreateMixin:
 
     def camauto_plan(self, camera_key, entries):
         """Reine Planung, aendert nichts. entries: [(suffix, typname, process_type)].
-        Rueckgabe: (plan, skipped); plan = [dict(ctype, new_type, set_subdir, suffix, process)]."""
+        Rueckgabe: (plan, skipped); plan = [dict(ctype, new_type, set_subdir, suffix, process, subdir)]."""
         cam = self.dict_cameras.get(camera_key, {})
         types_upper = {t.upper(): t for t in cam}
         existing = self.get_camera_suffixes(camera=camera_key)
         subdirs = {k.upper(): v for k, v in self.dict_subdirs.items()}
+        def subdir_for(pt):
+            # Ist der Ordner bei dieser Kamera schon vergeben (egal in welcher Schreibweise, z.B. 'raw'), wird
+            # genau diese Schreibweise uebernommen statt 'RAW' neu anzulegen. Sonst subdir = process_type.
+            for v in self.dict_subdirs.values():
+                if v and v.strip().upper() == pt:
+                    return v
+            return pt
         plan, skipped = [], []
         seen = set()
         created_types = set()
@@ -97,7 +105,8 @@ class CameraAutoCreateMixin:
             set_subdir = new_type or (pt in types_upper and not subdirs.get(pt))
             if new_type:
                 created_types.add(pt)
-            plan.append(dict(ctype=ctype, new_type=new_type, set_subdir=set_subdir, suffix=suffix, process=pt))
+            plan.append(dict(ctype=ctype, new_type=new_type, set_subdir=set_subdir, suffix=suffix, process=pt,
+                             subdir=subdir_for(pt)))
         return plan, skipped
 
     # ------------------------------------------------------------------ action
@@ -131,7 +140,7 @@ class CameraAutoCreateMixin:
             if DX.new_process_image_camera(xml, camera_key, p["ctype"], p["suffix"], p["process"]) == 2:
                 errors.append("process_type for " + p["suffix"])
             if p["set_subdir"]:
-                if DX.new_subdir_camera(xml, camera_key, p["ctype"], p["process"]) == 2:
+                if DX.new_subdir_camera(xml, camera_key, p["ctype"], p["subdir"]) == 2:
                     errors.append("subdir for " + p["ctype"])
         text = "auto-create camera " + camera_key + ": " + ", ".join(p["suffix"] for p in plan)
         self._reg_historize(text)
@@ -142,12 +151,12 @@ class CameraAutoCreateMixin:
         lines = []
         for p in plan:
             if p["new_type"]:
-                lines.append("new type " + p["ctype"] + " (subdir " + p["process"] + ")")
+                lines.append("new type " + p["ctype"] + " (subdir " + p["subdir"] + ")")
         for p in plan:
             lines.append("suffix " + p["suffix"] + " -> type " + p["ctype"] + ", process_type " + p["process"])
         for p in plan:
             if p["set_subdir"] and not p["new_type"]:
-                lines.append("subdir of type " + p["ctype"] + " was empty, set to " + p["process"])
+                lines.append("subdir of type " + p["ctype"] + " was empty, set to " + p["subdir"])
         # Typzeilen nur einmal
         lines = list(dict.fromkeys(lines))
         if skipped:
