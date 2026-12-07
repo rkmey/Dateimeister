@@ -36,14 +36,14 @@ def parse_dir_list(text, default):
     items = re.split(r"[,\r\n]+", str(text))
     return {i.strip().strip('"').lower() for i in items if i.strip()}
 
-def configure_skip_dirs(top_text, any_text, verbose = True):
+def configure_skip_dirs(top_text, any_text, verbose = False):
     """Setzt SKIP_DIRS_TOP / SKIP_DIRS_ANY aus den ini-Werten (Strings oder None)."""
     global SKIP_DIRS_TOP, SKIP_DIRS_ANY
     SKIP_DIRS_TOP = parse_dir_list(top_text, DEFAULT_SKIP_DIRS_TOP)
     SKIP_DIRS_ANY = parse_dir_list(any_text, DEFAULT_SKIP_DIRS_ANY)
     if verbose:
-        print("Scan: ausgeschlossen direkt unter indir:", ", ".join(sorted(SKIP_DIRS_TOP)) or "-")
-        print("Scan: ausgeschlossen auf jeder Ebene:    ", ", ".join(sorted(SKIP_DIRS_ANY)) or "-")
+        print("Dateimeister Scan: excluded if directly under:", ", ".join(sorted(SKIP_DIRS_TOP)) or "-")
+        print("Dateimeister Scan: excluded generally:    ", ", ".join(sorted(SKIP_DIRS_ANY)) or "-")
 
 def prune_dirs(root, dirs, indir):
     """Entfernt In-place (nur das beeinflusst os.walk) auszuschliessende Ordner aus dirs.
@@ -122,7 +122,11 @@ def dateimeister(dateityp, endung, indir, outdir, addrelpath, recursive, newer, 
     global dict_result, dict_result_all, dict_result_tooold, dict_relpath, dict_suffixes_count
     # List all files and directories in the specified path, returns list
     #print("Files and Directories in '{:_<10}' typ '{:}' endung '{:}':". format(dateityp, endung, indir))
-    print("Dateimeister addrelpath is: ", addrelpath)
+    if debug:
+        debug = True
+    else :
+        debug = False
+    print("Dateimeister addrelpath is: ", addrelpath) if debug else True
     dict_result = {}
     dict_result_all = {} # all matching files of this type, ignoring timestamp / copy-status. The caller picks the JPEGs
                          # it needs for process_type "use_jpeg" by process_type, not by the name of the type.
@@ -130,7 +134,7 @@ def dateimeister(dateityp, endung, indir, outdir, addrelpath, recursive, newer, 
     dict_suffixes_count = {} # counts number of files with suffix, allows caller to check if possible immage suffixes have been overlooked
     dict_relpath = {}
     list_suffixes = endung.split(',')
-    configure_skip_dirs(top_text, any_text, verbose = True)
+    configure_skip_dirs(top_text, any_text, verbose = debug)
     
     ii = 0
     while ii < len(list_suffixes):

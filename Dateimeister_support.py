@@ -113,6 +113,10 @@ def companion_key(sourcefile, firstname):
     folder = os.path.normcase(os.path.normpath(os.path.dirname(sourcefile)))
     return (folder, firstname.upper())
 
+# Mixin = method package for Dateimeister_support.
+# There is NO second object.
+# self in the mixin == self in Dateimeister_support.
+# Therefore both can access and modify the same attributes.
 class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
     def __init__(self, root, debug):
         if root is None:
@@ -896,6 +900,8 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.leftmost_thumbnail = None
         self._last_tooltip_thumbnail = None
         self.active_video_player = None
+        self.canvas_gallery_width_visible = 0
+        self.canvas_gallery_width_all = 1
 
         # create a timer which prevents from redrawing images while mouse is still moving for resize window
         self.timer = tools.RestartableTimer(self.root, 666, self.resize)  # ms
@@ -2426,7 +2432,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                         self.dict_source_target[combined][mysource] = new_target
                         print("WARNUNG: '{:s}' haette denselben Zieldateinamen wie andere Datei(en) "
                               "erhalten ('{:s}'), Inhalt ist aber unterschiedlich. "
-                              "Neuer Zieldateiname: '{:s}'".format(mysource, original_target, new_target))
+                              "Neuer Zieldateiname: '{:s}'".format(mysource, original_target, new_target)) if self.debug else True
                     if len(group) > 1:
                         # echte Duplikat-Gruppe (identischer Inhalt) bleibt
                         # auch als Gruppe in dict_duplicates registriert
@@ -2565,7 +2571,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         if imagetype == "" or imagetype not in self.dict_gen_files:
             print("display_images: skip, no cmd file for '{:s}'".format(imagetype)) if self.debug else True
             return
-        if imagetype not in self.dict_source_target:
+        if imagetype not in self.dict_source_target or not self.dict_source_target.get(imagetype, None):
             print("display_images: skip, no source/target data for '{:s}'".format(imagetype)) if self.debug else True
             return
 
@@ -4127,6 +4133,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         if isinstance(o, tk.Listbox):
             o.delete(0, END)
             if o is getattr(self, "lb_messages", None):
+                # attention: this is an attribute from Mixin: class CameraAutoCreateMixin, see comments for the definition of both classes
                 self.lb_messages_suffix = {} # indices of the old messages are no longer valid
         else:
             o.delete(1.0, 'end')        
@@ -4137,7 +4144,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
     def get_thumbnail_by_position(self, canvas_x, canvas_y):
         index = None
         thumbnail = None
-        if Globals.imagetype != "":
+        if Globals.imagetype != "" and Globals.thumbnails.get(Globals.imagetype, None):
             # binary search
             left  = 0
             right = len(Globals.thumbnails[Globals.imagetype]) - 1
