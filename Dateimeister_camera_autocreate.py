@@ -5,8 +5,7 @@
 Der User waehlt in lb_messages eine oder mehrere Zeilen "suffix XYZ ... not in camera ..., type is T, process_type is P"
 und startet das Anlegen per Doppelklick, Return oder Kontextmenue. Pro Suffix gilt:
   - Gibt es bei der aktuellen Kamera einen Typ, dessen Name dem process_type entspricht -> Suffix + process_image dort anlegen.
-  - Sonst Typ mit dem Namen des process_type anlegen, subdir = process_type - ausser der Ordner ist bei dieser
-    Kamera schon vergeben (z.B. 'raw'): dann wird diese Schreibweise uebernommen, kein zweiter Ordner 'RAW'.
+  - Sonst Typ mit dem Namen des process_type anlegen, subdir = process_type.
   - Hat ein vorhandener Typ noch kein subdir, wird es auf den process_type gesetzt (sonst fragt der Camera-Dialog danach).
 
 Undo / Redo: Eigene Historie (Undo_Redo_Registry) mit XML-Snapshots, getrennt von der Thumbnail-Historie des
@@ -29,6 +28,17 @@ import Undo_Redo as UR
 from tools import Globals
 
 
+# CameraAutoCreateMixin adds camera auto-create functionality to
+# Dateimeister_support.
+#
+# The mixin does not create a separate object. All mixin methods run
+# on the same instance as Dateimeister_support.
+#
+# Think of the mixin as a provider of additional methods.
+# Therefore:
+#   self in the mixin == self in Dateimeister_support
+#
+# Both can access and modify the same attributes.
 class CameraAutoCreateMixin:
 
     # ------------------------------------------------------------------ setup
@@ -78,35 +88,37 @@ class CameraAutoCreateMixin:
 
     def camauto_plan(self, camera_key, entries):
         """Reine Planung, aendert nichts. entries: [(suffix, typname, process_type)].
-        Rueckgabe: (plan, skipped); plan = [dict(ctype, new_type, set_subdir, suffix, process, subdir)]."""
+        Rueckgabe: (plan, skipped); plan = [dict(ctype, new_type, set_subdir, suffix, process)]."""
         cam = self.dict_cameras.get(camera_key, {})
         types_upper = {t.upper(): t for t in cam}
         existing = self.get_camera_suffixes(camera=camera_key)
+        try:
+            raw = DX.get_cameras_types_suffixes(Globals.config_files_xml)
+            for sufs in raw.get(camera_key.upper(), {}).values():
+                existing.update(s.strip().upper() for s in sufs if s.strip())
+        except Exception:
+            pass    # XML nicht lesbar: dict_cameras bleibt die Basis
         subdirs = {k.upper(): v for k, v in self.dict_subdirs.items()}
-        def subdir_for(pt):
-            # Ist der Ordner bei dieser Kamera schon vergeben (egal in welcher Schreibweise, z.B. 'raw'), wird
-            # genau diese Schreibweise uebernommen statt 'RAW' neu anzulegen. Sonst subdir = process_type.
-            for v in self.dict_subdirs.values():
-                if v and v.strip().upper() == pt:
-                    return v
-            return pt
         plan, skipped = [], []
         seen = set()
         created_types = set()
+        
+        
         for suffix, _typname, process in entries:
             suffix = suffix.strip().upper()
             pt = process.strip().upper()
-            if not suffix or suffix in existing or suffix in seen:
+            if not suffix or suffix in existing:
                 skipped.append(suffix)
                 continue
-            seen.add(suffix)
+            if suffix in seen:
+                continue        # Duplikat in der Auswahl: nur einmal planen
+            seen.add(suffix)        
             new_type = pt not in types_upper and pt not in created_types
             ctype = types_upper.get(pt, pt)
             set_subdir = new_type or (pt in types_upper and not subdirs.get(pt))
             if new_type:
                 created_types.add(pt)
-            plan.append(dict(ctype=ctype, new_type=new_type, set_subdir=set_subdir, suffix=suffix, process=pt,
-                             subdir=subdir_for(pt)))
+            plan.append(dict(ctype=ctype, new_type=new_type, set_subdir=set_subdir, suffix=suffix, process=pt))
         return plan, skipped
 
     # ------------------------------------------------------------------ action
@@ -140,8 +152,9 @@ class CameraAutoCreateMixin:
             if DX.new_process_image_camera(xml, camera_key, p["ctype"], p["suffix"], p["process"]) == 2:
                 errors.append("process_type for " + p["suffix"])
             if p["set_subdir"]:
-                if DX.new_subdir_camera(xml, camera_key, p["ctype"], p["subdir"]) == 2:
+                if DX.new_subdir_camera(xml, camera_key, p["ctype"], p["process"].lower()) == 2:
                     errors.append("subdir for " + p["ctype"])
+
         text = "auto-create camera " + camera_key + ": " + ", ".join(p["suffix"] for p in plan)
         self._reg_historize(text)
 
@@ -151,12 +164,12 @@ class CameraAutoCreateMixin:
         lines = []
         for p in plan:
             if p["new_type"]:
-                lines.append("new type " + p["ctype"] + " (subdir " + p["subdir"] + ")")
+                lines.append("new type " + p["ctype"] + " (subdir " + p["process"] + ")")
         for p in plan:
             lines.append("suffix " + p["suffix"] + " -> type " + p["ctype"] + ", process_type " + p["process"])
         for p in plan:
             if p["set_subdir"] and not p["new_type"]:
-                lines.append("subdir of type " + p["ctype"] + " was empty, set to " + p["subdir"])
+                lines.append("subdir of type " + p["ctype"] + " was empty, set to " + p["process"])
         # Typzeilen nur einmal
         lines = list(dict.fromkeys(lines))
         if skipped:
@@ -172,12 +185,16 @@ class CameraAutoCreateMixin:
 
     # ------------------------------------------------------------------ undo / redo
     def camauto_undo(self, event=None):
-        rc, p_now, p_undone = self.UR_reg.process_undo()
-        if not rc:
-            messagebox.showinfo("UNDO", "no auto-created camera entries which can be undone", parent=self.root)
+        while True:
+            rc, p_now, p_undone = self.UR_reg.process_undo()
+            if not rc:
+                messagebox.showinfo("UNDO", "no auto-created camera entries which can be undone",
+                                    parent=self.root)
+                return "break"
+            if self.reg_text.get(p_undone, "").startswith("state before"):
+                continue        # Marker: kein eigener Undo-Schritt
+            self._reg_apply(p_now, "undone: " + self.reg_text.get(p_undone, ""))
             return "break"
-        self._reg_apply(p_now, "undone: " + self.reg_text.get(p_undone, ""))
-        return "break"
 
     def camauto_redo(self, event=None):
         rc, p_now, _p_pred = self.UR_reg.process_redo()
