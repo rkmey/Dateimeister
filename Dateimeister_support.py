@@ -56,6 +56,7 @@ import Dateimeister_exec as DM
 import Dateimeister_Duplicates as DD
 import Dateimeister_camera as DCAM
 import Dateimeister_camera_autocreate as CAMAUTO
+from i18n import _   # translation function: _("english text") -> text in the OS language (see i18n.py)
 
 
 import Tooltip as TT
@@ -230,7 +231,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         Globals.temp_files_path    = os.path.join(Globals.datadir, Globals.temp_files_subdir)
         self.platform = self.platform.upper()
         if self.platform != "UNIX" and self.platform != "WINDOWS":
-            messagebox.showerror("INIT", "Platform must be Windows or Unix, not " + self.platform)
+            messagebox.showerror(_("INIT"), _("Platform must be Windows or Unix, not {platform}").format(platform = self.platform))
             exit()
         # end properties
         
@@ -302,7 +303,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.lb_camera.configure(selectforeground="black")
         self.lb_camera.configure(selectmode='single')
         self.lb_camera.configure(exportselection=False)
-        self.lb_camera_tooltip = TT.ToolTip(self.lb_camera, 'available cameras')
+        self.lb_camera_tooltip = TT.ToolTip(self.lb_camera, _('available cameras'))
         self.lb_camera.update()
 
         #Scrollbars for listbox camera
@@ -329,7 +330,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         # NEW: multiple selection for lb_gen
         self.lb_gen.configure(selectmode='extended')
         self.lb_gen.configure(exportselection=False)
-        self.lb_gen_tooltip = TT.ToolTip(self.lb_gen, 'generated imagetypes')
+        self.lb_gen_tooltip = TT.ToolTip(self.lb_gen, _('generated imagetypes'))
         self.lb_gen.update()
 
         #Scrollbars for listbox gen
@@ -359,11 +360,11 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.frame_indir.update()
 
         self.frame_indir_label_height = .05
-        self.label_indir_select = tk.Label(self.frame_indir, text = "Select Indir", anchor='w')
+        self.label_indir_select = tk.Label(self.frame_indir, text = _("Select Indir"), anchor='w')
         self.label_indir_select.place(relx=0.0, rely=0.0, relheight=self.frame_indir_label_height, relwidth=.3)
         self.label_indir_select.configure(font=self.text_font, background = tools._bgcolor)
 
-        self.label_indir = tk.Label(self.frame_indir, text = "Select Indir", anchor='w')
+        self.label_indir = tk.Label(self.frame_indir, text = _("Select Indir"), anchor='w')
         self.label_indir.place(relx=0.0, rely=1-self.frame_indir_label_height, relheight=self.frame_indir_label_height, relwidth=.9)
         self.label_indir.configure(font=self.text_font, background = tools._bgcolor)
         self.label_indir.update()
@@ -378,10 +379,10 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         dict_widgets = {}
         dict_widgets["1"] = {
           "WIDGET":tk.Button,"VAR":"b_button_indir","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.Press_indir,
-          "TEXT":"from file system","STATE":tk.ACTIVE,"TT":"Select Input Directory from filesystem","FONT":self.text_font}
+          "TEXT":_("from file system"),"STATE":tk.ACTIVE,"TT":_("Select Input Directory from filesystem"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Button,"VAR":"button_indir_from_list","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.listbox_indir_double,
-          "TEXT":"from list","STATE":tk.ACTIVE,"TT":"Select Input Directory from list","FONT":self.text_font}
+          "TEXT":_("from list"),"STATE":tk.ACTIVE,"TT":_("Select Input Directory from list"),"FONT":self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_indir_buttons, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         # the listbox indir
@@ -396,7 +397,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.listbox_indir.configure(selectforeground="black")
         self.listbox_indir.configure(selectmode='single')
         self.listbox_indir.configure(exportselection=False)
-        self.listbox_indir_tooltip = TT.ToolTip(self.listbox_indir, 'choose Input Directory')
+        self.listbox_indir_tooltip = TT.ToolTip(self.listbox_indir, _('choose Input Directory'))
         # Scrollbars
         HI = Scrollbar(self.frame_indir, orient= HORIZONTAL, command = self.listbox_indir.xview)
         VI = Scrollbar(self.frame_indir, orient= VERTICAL,   command = self.listbox_indir.yview)
@@ -416,11 +417,11 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.frame_outdir.update()
 
         self.frame_outdir_label_height = .05
-        self.label_outdir_select = tk.Label(self.frame_outdir, text = "Select Outdir", anchor='w')
+        self.label_outdir_select = tk.Label(self.frame_outdir, text = _("Select Outdir"), anchor='w')
         self.label_outdir_select.place(relx=0.0, rely=0.0, relheight=self.frame_outdir_label_height, relwidth=.3)
         self.label_outdir_select.configure(font=self.text_font, background = tools._bgcolor)
 
-        self.label_outdir = tk.Label(self.frame_outdir, text = "Select Indir", anchor='w')
+        self.label_outdir = tk.Label(self.frame_outdir, text = _("Select Outdir"), anchor='w')
         self.label_outdir.place(relx=0.0, rely=1-self.frame_outdir_label_height, relheight=self.frame_outdir_label_height, relwidth=.9)
         self.label_outdir.configure(font=self.text_font, background = tools._bgcolor)
 
@@ -434,10 +435,10 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         dict_widgets = {}
         dict_widgets["1"] = {
           "WIDGET":tk.Button,"VAR":"b_button_outdir","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.Press_outdir,
-          "TEXT":"from file system","STATE":tk.ACTIVE,"TT":"Select Output Directory from filesystem","FONT":self.text_font}
+          "TEXT":_("from file system"),"STATE":tk.ACTIVE,"TT":_("Select Output Directory from filesystem"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Button,"VAR":"button_outdir_from_list","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.listbox_outdir_double,
-          "TEXT":"from list","STATE":tk.ACTIVE,"TT":"Select Output Directory from list","FONT":self.text_font}
+          "TEXT":_("from list"),"STATE":tk.ACTIVE,"TT":_("Select Output Directory from list"),"FONT":self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_outdir_buttons, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         # the listbox outdir
@@ -452,7 +453,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.listbox_outdir.configure(selectforeground="black")
         self.listbox_outdir.configure(selectmode='single')
         self.listbox_outdir.configure(exportselection=False)
-        self.listbox_outdir_tooltip = TT.ToolTip(self.listbox_outdir, 'choose Output Directory')
+        self.listbox_outdir_tooltip = TT.ToolTip(self.listbox_outdir, _('choose Output Directory'))
         # Scrollbars
         HI = Scrollbar(self.frame_outdir, orient= HORIZONTAL, command = self.listbox_outdir.xview)
         VI = Scrollbar(self.frame_outdir, orient= VERTICAL,   command = self.listbox_outdir.yview)
@@ -551,13 +552,13 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         dict_widgets = {}
         dict_widgets["1"] = {
           "WIDGET":tk.Button,"VAR":"button_cam_create","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.cam_button_create,"TEXT":"Create","STATE":tk.DISABLED,"TT":"Create missing entries for selected","FONT":self.text_font}
+          "CALLBACK":self.cam_button_create,"TEXT":_("Create"),"STATE":tk.DISABLED,"TT":_("Create missing entries for selected"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Button,"VAR":"button_cam_undo","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.cam_button_undo,"TEXT":"Undo","STATE":tk.DISABLED,"TT":"Undo Create missing entries for selected","FONT":self.text_font}
+          "CALLBACK":self.cam_button_undo,"TEXT":_("Undo"),"STATE":tk.DISABLED,"TT":_("Undo Create missing entries for selected"),"FONT":self.text_font}
         dict_widgets["3"] = {
           "WIDGET":tk.Button,"VAR":"button_cam_redo","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.cam_button_redo,"TEXT":"Redo","STATE":tk.DISABLED,"TT":"Redo Create missing entries for selected","FONT":self.text_font}
+          "CALLBACK":self.cam_button_redo,"TEXT":_("Redo"),"STATE":tk.DISABLED,"TT":_("Redo Create missing entries for selected"),"FONT":self.text_font}
         dict_widgets["4"] = {
           "WIDGET":tk.Label,"VAR":"label_messages","OFFSET":0.0,"RELH":1,"RELW":relw_label,"ANCHOR":"START","FONT":self.text_font}
         dict_widgets["5"] = {
@@ -571,16 +572,16 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         dict_widgets = {}
         dict_widgets["1"] = {
           "WIDGET":tk.Button,"VAR":"button_select_camera","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.B_camera_press,
-          "TEXT":"Select Camera","STATE":tk.NORMAL,"TT":"Select Camera from Listbox","FONT":self.text_font}
+          "TEXT":_("Select Camera"),"STATE":tk.NORMAL,"TT":_("Select Camera from Listbox"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Button,"VAR":"button_generate","OFFSET":0.8,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.Button_generate_pressed,
-          "TEXT":"Generate","STATE":tk.DISABLED,"TT":"Call Dateimeister for generating commands","FONT":self.text_font}
+          "TEXT":_("Generate"),"STATE":tk.DISABLED,"TT":_("Call Dateimeister for generating commands"),"FONT":self.text_font}
         dict_widgets["3"] = {
           "WIDGET":tk.Button,"VAR":"button_select_all","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.button_select_all,
-          "TEXT":"select all","STATE":tk.DISABLED,"TT":"select all types from listbox","FONT":self.text_font}
+          "TEXT":_("select all"),"STATE":tk.DISABLED,"TT":_("select all types from listbox"),"FONT":self.text_font}
         dict_widgets["4"] = {
           "WIDGET":tk.Button,"VAR":"button_duplicates","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.button_duplicates,
-          "TEXT":"Show duplicates","STATE":tk.DISABLED,"TT":"Show duplivate Images from different paths","FONT":self.text_font}
+          "TEXT":_("Show duplicates"),"STATE":tk.DISABLED,"TT":_("Show duplicate Images from different paths"),"FONT":self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_camera_buttons, "VERTICAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         # we create all checkboxes
@@ -588,22 +589,22 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         relh_button = 0.8
         dict_widgets = {}
         dict_widgets["0"] = {
-          "WIDGET":tk.Label,"VAR":"label_gen","OFFSET":0.0,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","TEXT":"Generate Parameters","FONT":self.text_font}
+          "WIDGET":tk.Label,"VAR":"label_gen","OFFSET":0.0,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","TEXT":_("Generate Parameters"),"FONT":self.text_font}
         dict_widgets["1"] = {
           "WIDGET":tk.Checkbutton,"VAR":"cb_recursive","OFFSET":0.1,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.state_gen_required,
-          "RB_VAR":"cb_recursive_var","RB_TYPE":tk.IntVar,"RB_VALUE":"1","TEXT":"recursive","STATE":tk.NORMAL,"TT":"include all subdirs(recursive)","FONT":self.text_font}
+          "RB_VAR":"cb_recursive_var","RB_TYPE":tk.IntVar,"RB_VALUE":"1","TEXT":_("recursive"),"STATE":tk.NORMAL,"TT":_("include all subdirs(recursive)"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Checkbutton,"VAR":"cb_prefix","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.state_gen_required,
-          "RB_VAR":"cb_prefix_var","RB_TYPE":tk.IntVar,"RB_VALUE":"1","TEXT":"use cameraname as prefix","STATE":tk.NORMAL,"TT":"make cameraname as first part of the filename(prefix)","FONT":self.text_font}
+          "RB_VAR":"cb_prefix_var","RB_TYPE":tk.IntVar,"RB_VALUE":"1","TEXT":_("use cameraname as prefix"),"STATE":tk.NORMAL,"TT":_("make cameraname as first part of the filename(prefix)"),"FONT":self.text_font}
         dict_widgets["3"] = {
           "WIDGET":tk.Checkbutton,"VAR":"cb_newer","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.state_gen_required,
-          "RB_VAR":"cb_newer_var","RB_TYPE":tk.IntVar,"RB_VALUE":"0","TEXT":"copy file only when newer or not existent","STATE":tk.NORMAL,"TT":"if checked existing files will ohnly be overridden when they are older than the source file","FONT":self.text_font}
+          "RB_VAR":"cb_newer_var","RB_TYPE":tk.IntVar,"RB_VALUE":"0","TEXT":_("copy file only when newer or not existent"),"STATE":tk.NORMAL,"TT":_("if checked existing files will only be overridden when they are older than the source file"),"FONT":self.text_font}
         dict_widgets["4"] = {
           "WIDGET":tk.Checkbutton,"VAR":"cb_addrelpath","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.state_gen_required,
-          "RB_VAR":"cb_addrelpath_var","RB_TYPE":tk.IntVar,"RB_VALUE":"0","TEXT":"add relative path","STATE":tk.NORMAL,"TT":"add relative path for the targetfile (to avoid duplicate problem)","FONT":self.text_font}
+          "RB_VAR":"cb_addrelpath_var","RB_TYPE":tk.IntVar,"RB_VALUE":"0","TEXT":_("add relative path"),"STATE":tk.NORMAL,"TT":_("add relative path for the targetfile (to avoid duplicate problem)"),"FONT":self.text_font}
         dict_widgets["5"] = {
           "WIDGET":tk.Checkbutton,"VAR":"cb_num","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START","CALLBACK":self.on_cb_num_toggle,
-          "RB_VAR":"cb_num_var","RB_TYPE":tk.IntVar,"RB_VALUE":"0","TEXT":"numerate images in canvas","STATE":tk.NORMAL,"TT":"numerate images in canvas (within image)","FONT":self.text_font}
+          "RB_VAR":"cb_num_var","RB_TYPE":tk.IntVar,"RB_VALUE":"0","TEXT":_("numerate images in canvas"),"STATE":tk.NORMAL,"TT":_("numerate images in canvas (within image)"),"FONT":self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_checkboxes, "VERTICAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         # get all camera information and fill camera-listbox
@@ -683,34 +684,34 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         dict_widgets = {}
         dict_widgets["1"] = {
           "WIDGET":tk.Button,"VAR":"button_undo","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.button_undo_h,"TEXT":"Undo","STATE":tk.DISABLED,"TT":"undo action","FONT":self.text_font}
+          "CALLBACK":self.button_undo_h,"TEXT":_("Undo"),"STATE":tk.DISABLED,"TT":_("undo action"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Button,"VAR":"button_redo","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.button_redo_h,"TEXT":"Redo","STATE":tk.DISABLED,"TT":"redo action","FONT":self.text_font}
+          "CALLBACK":self.button_redo_h,"TEXT":_("Redo"),"STATE":tk.DISABLED,"TT":_("redo action"),"FONT":self.text_font}
         dict_widgets["3"] = {
           "WIDGET":tk.Button,"VAR":"button_include","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.button_include_all,"TEXT":"include all","STATE":tk.DISABLED,"TT":"Include all Images","FONT":self.text_font}
+          "CALLBACK":self.button_include_all,"TEXT":_("include all"),"STATE":tk.DISABLED,"TT":_("Include all Images"),"FONT":self.text_font}
         dict_widgets["4"] = {
           "WIDGET":tk.Button,"VAR":"button_include_sel","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.include_selected,"TEXT":"include selected","STATE":tk.DISABLED,"TT":"Include selected Images","FONT":self.text_font}
+          "CALLBACK":self.include_selected,"TEXT":_("include selected"),"STATE":tk.DISABLED,"TT":_("Include selected Images"),"FONT":self.text_font}
         dict_widgets["5"] = {
           "WIDGET":tk.Button,"VAR":"button_exclude","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.button_exclude_all,"TEXT":"exclude all","STATE":tk.DISABLED,"TT":"Exclude all Images","FONT":self.text_font}
+          "CALLBACK":self.button_exclude_all,"TEXT":_("exclude all"),"STATE":tk.DISABLED,"TT":_("Exclude all Images"),"FONT":self.text_font}
         dict_widgets["6"] = {
           "WIDGET":tk.Button,"VAR":"button_exclude_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.exclude_selected,"TEXT":"exclude selected","STATE":tk.DISABLED,"TT":"Exclude selected Images","FONT":self.text_font}
+          "CALLBACK":self.exclude_selected,"TEXT":_("exclude selected"),"STATE":tk.DISABLED,"TT":_("Exclude selected Images"),"FONT":self.text_font}
         dict_widgets["7"] = {
           "WIDGET":tk.Button,"VAR":"button_print_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.print_selected_images,"TEXT":"print selected","STATE":tk.DISABLED,"TT":"Print selected Images","FONT":self.text_font}
+          "CALLBACK":self.print_selected_images,"TEXT":_("print selected"),"STATE":tk.DISABLED,"TT":_("Print selected Images"),"FONT":self.text_font}
         dict_widgets["8"] = {
           "WIDGET":tk.Button,"VAR":"button_show_sel","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.show_selected_images,"TEXT":"show selected","STATE":tk.DISABLED,"TT":"show selected Images","FONT":self.text_font}
+          "CALLBACK":self.show_selected_images,"TEXT":_("show selected"),"STATE":tk.DISABLED,"TT":_("show selected Images"),"FONT":self.text_font}
         dict_widgets["9"] = {
           "WIDGET":tk.Button,"VAR":"button_exec","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.button_exec_pressed,"TEXT":"Exec","STATE":tk.DISABLED,"TT":"Execute generated commands","FONT":self.text_font}
+          "CALLBACK":self.button_exec_pressed,"TEXT":_("Exec"),"STATE":tk.DISABLED,"TT":_("Execute generated commands"),"FONT":self.text_font}
         dict_widgets["10"] = {
           "WIDGET":tk.Label,"VAR":"label_num","OFFSET":0.01,"RELH":relh_label,"RELW":relw_label,"ANCHOR":"CENTER","FONT":self.text_font,
-          "TITLE":"'num Images', .3, START"}
+          "TITLE":"'" + _("num Images") + "', .3, START"}
         tools.create_widgets_from_dict(dict_widgets, self.Frame_mixed, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         # the sort radio buttons
@@ -721,22 +722,22 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         dict_widgets = {}
         dict_widgets["1"] = {
           "WIDGET":tk.Radiobutton,"VAR":"rb_g1","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_g,
-          "RB_VAR":self.rbg,"RB_VALUE":"1","TEXT":"sort within type","STATE":tk.NORMAL,"TT":"sort images within type first","FONT":self.text_font}
+          "RB_VAR":self.rbg,"RB_VALUE":"1","TEXT":_("sort within type"),"STATE":tk.NORMAL,"TT":_("sort images within type first"),"FONT":self.text_font}
         dict_widgets["2"] = {
           "WIDGET":tk.Radiobutton,"VAR":"rb_g2","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_g,
-          "RB_VAR":self.rbg,"RB_VALUE":"2","TEXT":"sort all","STATE":tk.NORMAL,"TT":"sort images globally over all types","FONT":self.text_font}
+          "RB_VAR":self.rbg,"RB_VALUE":"2","TEXT":_("sort all"),"STATE":tk.NORMAL,"TT":_("sort images globally over all types"),"FONT":self.text_font}
         dict_widgets["3"] = {
           "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas1","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"1","TEXT":"sort name asc","STATE":tk.NORMAL,"TT":"sort images by name(ascending)","FONT":self.text_font}
+          "RB_VAR":self.rbvalue,"RB_VALUE":"1","TEXT":_("sort name asc"),"STATE":tk.NORMAL,"TT":_("sort images by name(ascending)"),"FONT":self.text_font}
         dict_widgets["4"] = {
           "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas2","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"2","TEXT":"sort name desc","STATE":tk.NORMAL,"TT":"sort images by name(descending)","FONT":self.text_font}
+          "RB_VAR":self.rbvalue,"RB_VALUE":"2","TEXT":_("sort name desc"),"STATE":tk.NORMAL,"TT":_("sort images by name(descending)"),"FONT":self.text_font}
         dict_widgets["5"] = {
           "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas3","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"3","TEXT":"sort mod. asc","STATE":tk.NORMAL,"TT":"sort images by modification date(ascending)","FONT":self.text_font}
+          "RB_VAR":self.rbvalue,"RB_VALUE":"3","TEXT":_("sort mod. asc"),"STATE":tk.NORMAL,"TT":_("sort images by modification date(ascending)"),"FONT":self.text_font}
         dict_widgets["6"] = {
           "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas4","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"4","TEXT":"sort mod. desc","STATE":tk.NORMAL,"TT":"sort images by modification date(descending)","FONT":self.text_font}
+          "RB_VAR":self.rbvalue,"RB_VALUE":"4","TEXT":_("sort mod. desc"),"STATE":tk.NORMAL,"TT":_("sort images by modification date(descending)"),"FONT":self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.Frame_sortbuttons, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
 
         self.rbg.set("1")
@@ -752,10 +753,10 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
 
         # Create the context menu
         self.context_menu = tk.Menu(self.canvas_gallery, tearoff=0)
-        self.context_menu.add_command(label="Exclude", command=self.canvas_image_exclude)    
-        self.context_menu.add_command(label="Show"   , command=self.canvas_image_show)    
-        self.context_menu.add_command(label="Restart", command=self.canvas_video_restart)    
-        self.context_menu.add_command(label="Print", command=self.canvas_image_print)    
+        self.context_menu.add_command(label=_("Exclude"), command=self.canvas_image_exclude)    
+        self.context_menu.add_command(label=_("Show")   , command=self.canvas_image_show)    
+        self.context_menu.add_command(label=_("Restart"), command=self.canvas_video_restart)    
+        self.context_menu.add_command(label=_("Print"), command=self.canvas_image_print)    
         
         # Events
         # Button 1 single haben wir deaktiviert, weil double immer auch zuerst single auslöst
@@ -814,25 +815,25 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.oldcamera = ""
         self.dict_source_target_jpeg = {}
         
-        self.tt = TT.ToolTip(self.canvas_gallery, "no images available", delay=0, follow = True)
+        self.tt = TT.ToolTip(self.canvas_gallery, _("no images available"), delay=0, follow = True)
 
         # Menubar
         menubar = Menu(self.root)
         self.filemenu = Menu(menubar, tearoff=0)
-        self.filemenu.add_command(label="New", command=self.donothing)
-        self.filemenu.add_command(label="Open config", command=self.open_config)
-        self.filemenu.add_command(label="Open Apply config", command=self.open_apply_config)
-        self.filemenu.add_command(label="Save config", command=self.save_config)
-        self.filemenu.add_command(label="Save config as...", command=self.saveas_config)
-        self.filemenu.add_command(label="Apply config", command=self.apply_config)
-        self.filemenu.add_command(label="Choose Printer...", command=self.choose_printer)
-        self.filemenu.add_command(label="Print selected", command=self.print_selected)
-        menubar.add_cascade(label="File", menu=self.filemenu)
+        self.filemenu.add_command(label=_("New"), command=self.donothing)
+        self.filemenu.add_command(label=_("Open config"), command=self.open_config)
+        self.filemenu.add_command(label=_("Open Apply config"), command=self.open_apply_config)
+        self.filemenu.add_command(label=_("Save config"), command=self.save_config)
+        self.filemenu.add_command(label=_("Save config as..."), command=self.saveas_config)
+        self.filemenu.add_command(label=_("Apply config"), command=self.apply_config)
+        self.filemenu.add_command(label=_("Choose Printer..."), command=self.choose_printer)
+        self.filemenu.add_command(label=_("Print selected"), command=self.print_selected)
+        menubar.add_cascade(label=_("File"), menu=self.filemenu)
         self.recentmenu = Menu(menubar, tearoff=0)
-        self.filemenu.add_cascade(label="Open Recent", menu=self.recentmenu)
-        self.filemenu.add_command(label="Generate from config...", command=self.generate_from_config)
+        self.filemenu.add_cascade(label=_("Open Recent"), menu=self.recentmenu)
+        self.filemenu.add_command(label=_("Generate from config..."), command=self.generate_from_config)
         self.filemenu.add_separator()
-        self.filemenu.add_command(label="Exit", command=self.root.quit)
+        self.filemenu.add_command(label=_("Exit"), command=self.root.quit)
         self.filemenu.entryconfig(MENUITEM_FILE_NEW, state=DISABLED)
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_CONFIG, state=DISABLED) # open after Browse / Edit, we need indir and type
         self.filemenu.entryconfig(MENUITEM_FILE_OPEN_APPLY_CONFIG, state=DISABLED)
@@ -845,14 +846,14 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         
         # camera menu
         cameramenu = Menu(menubar, tearoff=0)
-        cameramenu.add_command(label="Edit Cameras...", command = self.menu_cameras_edit)
+        cameramenu.add_command(label=_("Edit Cameras..."), command = self.menu_cameras_edit)
         cameramenu.add_command(label="Diatisch", command = self.menu_diatisch)
-        menubar.add_cascade(label="Tools", menu=cameramenu)
+        menubar.add_cascade(label=_("Tools"), menu=cameramenu)
 
         helpmenu = Menu(menubar, tearoff=0)
-        helpmenu.add_command(label="Help Index", command=self.donothing)
-        helpmenu.add_command(label="About...", command=self.donothing)
-        menubar.add_cascade(label="Help", menu=helpmenu)
+        helpmenu.add_command(label=_("Help Index"), command=self.donothing)
+        helpmenu.add_command(label=_("About..."), command=self.donothing)
+        menubar.add_cascade(label=_("Help"), menu=helpmenu)
 
         self.root.config(menu=menubar)
         
@@ -1175,7 +1176,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 self.lb_gen.curselection(),
                 self.lb_gen.size(),
                 Globals.generated)) if self.debug else True
-            messagebox.showinfo("Generate", "No type selected. Please select at least one type in the listbox.")
+            messagebox.showinfo(_("Generate"), _("No type selected. Please select at least one type in the listbox."))
             return None
 
         combined = self._combined_key(types)
@@ -1300,7 +1301,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
     def open_config(self):
         # get config_files for indir / type
         endung = 'xml'
-        self.config_file = fd.askopenfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir), filetypes=[("config files", endung)])
+        self.config_file = fd.askopenfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir), filetypes = [(_("config files"), endung)])
         if self.config_file:
             self.filemenu.entryconfig(MENUITEM_FILE_SAVE_CONFIG_AS, state=NORMAL)
             self.root.title(self.title + ' ' + self.config_file)
@@ -1309,7 +1310,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
     def open_apply_config(self):
         # get config_files for indir / type
         endung = 'xml'
-        self.config_file = fd.askopenfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir), filetypes=[("config files", endung)])
+        self.config_file = fd.askopenfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir), filetypes = [(_("config files"), endung)])
         if self.config_file:
             self.filemenu.entryconfig(MENUITEM_FILE_SAVE_CONFIG_AS, state=NORMAL)
             self.root.title(self.title + ' ' + self.config_file)
@@ -1328,7 +1329,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
 
     def saveas_config(self): # Config-xml unter neuem Namen sichern
         endung = 'xml'
-        self.config_file = fd.asksaveasfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir), filetypes=[("config files", endung)])
+        self.config_file = fd.asksaveasfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir), filetypes = [(_("config files"), endung)])
         if (len(self.config_file) > 0):
             match = re.search(rf".*?{endung}$", self.config_file)
             if match:
@@ -1505,7 +1506,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         try:
             root = ET.parse(path).getroot()
         except (ET.ParseError, OSError) as e:
-            messagebox.showerror("Apply config", "Cannot read config file:\n" + str(path) + "\n\n" + str(e))
+            messagebox.showerror(_("Apply config"), _("Cannot read config file:\n{path}\n\n{error}").format(path = path, error = e))
             return None
 
         def get_int(name):
@@ -1555,14 +1556,14 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         cams = {str(c).upper(): c for c in self.dict_cameras}
         real_cam = cams.get(cfg["camera"].upper())
         if real_cam is None:
-            problems.append("camera '%s' is not defined" % cfg["camera"])
+            problems.append(_("camera '{camera}' is not defined").format(camera = cfg["camera"]))
         else:
             missing = [t for t in cfg["types"] if t not in self.dict_cameras[real_cam]]
             if missing:
-                problems.append("camera '%s' has no type(s): %s" % (real_cam, ", ".join(missing)))
-        for name in ("indir", "outdir"):
+                problems.append(_("camera '{camera}' has no type(s): {types}").format(camera = real_cam, types = ", ".join(missing)))
+        for name, shown in (("indir", _("input directory")), ("outdir", _("output directory"))):
             if not tools.isdir_fast(cfg[name]):   # short test for unreachable network shares
-                problems.append("%s '%s' does not exist or is not reachable" % (name, cfg[name]))
+                problems.append(_("{name} '{path}' does not exist or is not reachable").format(name = shown, path = cfg[name]))
         return real_cam, problems
 
     def _select_camera(self, name):
@@ -1635,7 +1636,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         """Level 2. Returns True if a display for the config's types exists afterwards."""
         self.state_gen_required()          # clears display, Globals.generated = False
         if not self._restore_controls(cfg, cam):
-            messagebox.showerror("Apply config", "Camera '%s' could not be selected." % cam)
+            messagebox.showerror(_("Apply config"), _("Camera '{camera}' could not be selected.").format(camera = cam))
             return False
         self.generate()                    # synchronous, ends with display_images_prepare()
         ok = (Globals.generated
@@ -1668,19 +1669,19 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         Returns a list of text lines (empty = identical)."""
         key = Globals.imagetype
         cur = [self._norm_path(t.getFile()) for t in Globals.thumbnails.get(key, [])]
-        exp = [self._norm_path(i) for i, _ in cfg["thumbs"]]
+        exp = [self._norm_path(i) for i, _unused in cfg["thumbs"]]
         cur_set, exp_set = set(cur), set(exp)
         miss  = [p for p in exp if p not in cur_set]
         extra = [p for p in cur if p not in exp_set]
         lines = []
         if miss:
-            lines.append("%d file(s) of the config are not in the current display, e.g.:\n  %s"
-                         % (len(miss), "\n  ".join(miss[:5])))
+            lines.append(_("{n} file(s) of the config are not in the current display, e.g.:\n  {examples}")
+                         .format(n = len(miss), examples = "\n  ".join(miss[:5])))
         if extra:
-            lines.append("%d file(s) of the current display are not in the config, e.g.:\n  %s"
-                         % (len(extra), "\n  ".join(extra[:5])))
+            lines.append(_("{n} file(s) of the current display are not in the config, e.g.:\n  {examples}")
+                         .format(n = len(extra), examples = "\n  ".join(extra[:5])))
         if not miss and not extra and cur != exp:
-            lines.append("same files, but the order differs from the config")
+            lines.append(_("same files, but the order differs from the config"))
         return lines
 
     # the handler for the new menü item
@@ -1690,65 +1691,65 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         Diatisch list), generates and applies include / exclude. Always starts from scratch:
         no comparison with whatever is currently set or displayed."""
         cfg_file = fd.askopenfilename(initialdir = os.path.join(Globals.datadir, Globals.config_files_subdir),
-                                      filetypes=[("config files", "xml")])
+                                      filetypes = [(_("config files"), "xml")])
         if not cfg_file:
             return
         cfg = self._read_config(cfg_file)
         if cfg is None:
             return
         if not cfg["complete"]:
-            messagebox.showerror("Generate from config",
-                "This config file contains no settings (old format).\n"
-                "Generate the matching display first and use 'Open Apply config'.")
+            messagebox.showerror(_("Generate from config"),
+                _("This config file contains no settings (old format).\n"
+                  "Generate the matching display first and use 'Open Apply config'."))
             return
         cam, problems = self._preflight(cfg)
         if problems:
-            messagebox.showerror("Generate from config",
-                "The config cannot be restored:\n\n" + "\n".join(problems))
+            messagebox.showerror(_("Generate from config"),
+                _("The config cannot be restored:\n\n{problems}").format(problems = "\n".join(problems)))
             return
         if Globals.generated:   # something would be lost
-            if not messagebox.askokcancel("Generate from config",
-                    "The current display, including unsaved include / exclude changes, "
-                    "will be discarded. Continue?"):
+            if not messagebox.askokcancel(_("Generate from config"),
+                    _("The current display, including unsaved include / exclude changes, "
+                      "will be discarded. Continue?")):
                 return
         if not self._restore_and_generate(cfg, cam, cfg_file):
-            messagebox.showerror("Generate from config",
-                "Generate did not produce a display for the types of the config. "
-                "Include / exclude was not applied.")
+            messagebox.showerror(_("Generate from config"),
+                _("Generate did not produce a display for the types of the config. "
+                  "Include / exclude was not applied."))
             return
         self.on_cb_num_toggle()
         self._apply_states(cfg)
         self.historize_process()
         lines = self._compare_environment(cfg) + self._verify_against_cfg(cfg)
         if lines:
-            messagebox.showwarning("Generate from config",
-                "The restored display is not identical to the config:\n\n" + "\n".join(lines))
+            messagebox.showwarning(_("Generate from config"),
+                _("The restored display is not identical to the config:\n\n{lines}").format(lines = "\n".join(lines)))
 
     def apply_config(self):
         """Apply include / exclude from the config file to the CURRENT display
         (File > Open Apply config / Apply config / Open Recent). No settings are changed."""
         cfg_file = self.config_file
         if not cfg_file or not os.path.isfile(cfg_file):
-            messagebox.showerror("Apply config", "No config file selected, or the file does not exist.")
+            messagebox.showerror(_("Apply config"), _("No config file selected, or the file does not exist."))
             return
         if not self._have_data():
-            messagebox.showerror("Apply config",
-                "There is no display. Generate first, or use 'Generate from config'.")
+            messagebox.showerror(_("Apply config"),
+                _("There is no display. Generate first, or use 'Generate from config'."))
             return
         cfg = self._read_config(cfg_file)
         if cfg is None:
             return
         if cfg["types"] and self._combined_key(cfg["types"]) != Globals.imagetype:
-            messagebox.showinfo("Apply config",
-                "This config was saved for the types '%s', the display shows '%s'.\n"
-                "Use 'Generate from config' to restore it completely."
-                % (", ".join(cfg["types"]), Globals.imagetype))
+            messagebox.showinfo(_("Apply config"),
+                _("This config was saved for the types '{saved}', the display shows '{shown}'.\n"
+                  "Use 'Generate from config' to restore it completely.")
+                .format(saved = ", ".join(cfg["types"]), shown = Globals.imagetype))
         missing = self._apply_states(cfg)
         self.historize_process()
         if missing:
-            messagebox.showwarning("Apply config",
-                "%d of %d files of the config are not in the current display."
-                % (len(missing), len(cfg["thumbs"])))
+            messagebox.showwarning(_("Apply config"),
+                _("{missing} of {total} files of the config are not in the current display.")
+                .format(missing = len(missing), total = len(cfg["thumbs"])))
 
 
     # ======================================================================
@@ -1874,12 +1875,12 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
 
         # tooltip text for the new thumbnail (or "no image available")
         if thumbnail is None:
-            text = "no image available"
+            text = _("no image available")
         else:
-            text = "{:s}\n created {:s} size {:.3f}".format(
-                thumbnail.getFile(),
-                thumbnail.get_filectime(),
-                thumbnail.get_filesize())
+            text = _("{file}\n created {created} size {size:.3f}").format(
+                file = thumbnail.getFile(),
+                created = thumbnail.get_filectime(),
+                size = thumbnail.get_filesize())
             if self.debug_r:
                 text += "\n start {:d} end {:d}".format(
                     thumbnail.getStart(), thumbnail.getEnd())
@@ -1941,10 +1942,10 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             if fps and fps > 0:
                 player.setDelay(int(1000 / fps))
             self.context_menu.entryconfig(2, state="normal")
-            self.context_menu.entryconfig(3, label="Print from video detail")
+            self.context_menu.entryconfig(3, label=_("Print from video detail"))
         else:
             self.context_menu.entryconfig(2, state="disabled")
-            self.context_menu.entryconfig(3, label="Print")
+            self.context_menu.entryconfig(3, label=_("Print"))
 
     def focus_out(self, event):
         #print("***lost Focus")
@@ -2116,15 +2117,15 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             self.label_outdir.config(text = outdir)
         thiscamera = self.o_camera.get();
         if not indir:
-            messagebox.showerror("showerror", "kein Indir ausgewählt")
+            messagebox.showerror(_("Error"), _("No input directory selected"))
             self.b_button1.focus_set()
             return None
         if not outdir:
-            messagebox.showerror("showerror", "kein outdir ausgewählt")
+            messagebox.showerror(_("Error"), _("No output directory selected"))
             self.b_button_outdir.focus_set()
             return None
         if not thiscamera:
-            messagebox.showerror("showerror", "keine Kamera ausgewählt")
+            messagebox.showerror(_("Error"), _("No camera selected"))
             self.button_select_camera.focus_set()
             return None
 
@@ -2140,8 +2141,8 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 self.lb_gen.size(),
                 Globals.generated)) if self.debug else True
             messagebox.showinfo(
-                "Generate",
-                "No type selected. Please select at least one type in the listbox."
+                _("Generate"),
+                _("No type selected. Please select at least one type in the listbox.")
             )
             return None
 
@@ -2258,7 +2259,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 target_prefix = ''
 
             # show the busy dialog
-            busy = tools.BusyDialog(self.root, text= dateityp + " files are analyzed…", position="CENTER", relative_to="root")
+            busy = tools.BusyDialog(self.root, text= _("{filetype} files are analyzed…").format(filetype = dateityp), position="CENTER", relative_to="root")
             st, st_jpeg, st_tooold, relpath, sc = DG.dateimeister(
                 dateityp, endung, indir, thisoutdir, addrelpath, recursive,
                 self.cb_newer_var.get(), target_prefix, Globals.list_result_diatisch,
@@ -2359,9 +2360,11 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 if first_in_set:                
                     is_image, t, p = tools.is_processable_image(first_in_set)
                     if is_image:
-                        s = (f"suffix {s} with {n} files not in camera {thiscamera}, type is {t}, process_type is {p}, example:{first_in_set}")
+                        s = _("suffix {suffix} with {n} files not in camera {camera}, type is {type}, process_type is {process_type}, example:{example}").format(
+                            suffix = s, n = n, camera = thiscamera, type = t, process_type = p, example = first_in_set)
                     else:
-                        s = (f"suffix {s} with {n} files not in camera {thiscamera}, not an image, example:{first_in_set}")
+                        s = _("suffix {suffix} with {n} files not in camera {camera}, not an image, example:{example}").format(
+                            suffix = s, n = n, camera = thiscamera, example = first_in_set)
                     self.lb_messages.insert(END, s)
                     if is_image:
                         self.camauto_register_message(suffix_found, t, p) # selectable for "add to camera"
@@ -2509,7 +2512,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                         self.dict_firstname_fullname[key] = []
                     self.dict_firstname_fullname[key].append(this_sourcefile) # mehrere JPEGs mit demselben Namen im selben Ordner (z.B. .jpg und .jpeg): das letzte gilt
         if skipped:
-            messagebox.showerror("GENERATE", "Section process_type, no entry in ini-file found for:\n" + "\n".join(skipped))
+            messagebox.showerror(_("GENERATE"), _("Section process_type, no entry in ini-file found for:\n{entries}").format(entries = "\n".join(skipped)))
             print("dict_process_image is: " + str(self.dict_process_image)) if self.debug else True
             return False
         return True
@@ -2551,8 +2554,8 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         # display key, tell the user to press Generate first.
         if Globals.imagetype == "" or Globals.imagetype not in self.dict_source_target:
             messagebox.showinfo(
-                "Browse / Edit",
-                "No data for the current selection. Please press 'Generate' first."
+                _("Browse / Edit"),
+                _("No data for the current selection. Please press 'Generate' first.")
             )
             return None
         print("display_images_prepare: imagetype={:s}".format(Globals.imagetype)) if self.debug else True
@@ -2612,7 +2615,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             process = psutil.Process(os.getpid())
             gc.collect()
             memory_before = process.memory_info().rss
-        busy = tools.BusyDialog(self.root, text=f"Fotos {imagetype} werden geladen…", position="CENTER", relative_to="root")
+        busy = tools.BusyDialog(self.root, text=_("Loading photos {imagetype}…").format(imagetype = imagetype), position="CENTER", relative_to="root")
 
         filename = self.dict_gen_files[imagetype]
 
@@ -2627,7 +2630,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             self.close_child_windows()
         self.rbvalue.set(self.dict_sort_method[imagetype])
 
-        self.l_label1.config(text = "Output from Dateimeister : " + filename)
+        self.l_label1.config(text = _("Output from Dateimeister : {filename}").format(filename = filename))
         dict_image_lineno = {}
         self.canvas_gallery.delete("all")
         self.clear_text(self.t_text1)
@@ -3043,7 +3046,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         minutes = int((elapsed % 3600) // 60)
         seconds = int(elapsed % 60)
         tenths = int((elapsed * 10) % 10)
-        diff_formatted = f"{self.num_images:d} in {hours:02d}:{minutes:02d}:{seconds:02d}.{tenths}"
+        diff_formatted = _("{n:d} in {hours:02d}:{minutes:02d}:{seconds:02d}.{tenths}").format(n = self.num_images, hours = hours, minutes = minutes, seconds = seconds, tenths = tenths)
         self.label_num.config(text = diff_formatted)
         self.on_cb_num_toggle() # apply user-supplied value from checkbox
         if self.debug:
@@ -3593,10 +3596,10 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                         thumbnail = thumbnail, 
                         caller = self,
                         str_title_prefix = "",
-                        str_include = "Include",
-                        str_exclude = "Exclude",
-                        str_included = "Included",
-                        str_excluded = "Excluded",
+                        str_include = _("Include"),
+                        str_exclude = _("Exclude"),
+                        str_included = _("Included"),
+                        str_excluded = _("Excluded"),
                         temp_dir = Globals.temp_files_path,
                         num_thumbnails = Globals.num_video_thumbnails, 
                         mpv_path = Globals.mpv_path, 
@@ -3610,10 +3613,10 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                         thumbnail = thumbnail, 
                         caller = self,
                         str_title_prefix = "Dateimeister: ", 
-                        str_include = "Include",
-                        str_exclude = "Exclude",
-                        str_included = "Included",
-                        str_excluded = "Excluded",
+                        str_include = _("Include"),
+                        str_exclude = _("Exclude"),
+                        str_included = _("Included"),
+                        str_excluded = _("Excluded"),
                         debug = self.debug
                     )
 
@@ -3639,9 +3642,9 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         self.context_menu.entryconfig(2, state="normal")
         # Print: bei defekten Dateien sinnlos (bei Videos wuerde das Detailfenster oeffnen)
         self.context_menu.entryconfig(3, state="disabled" if thumbnail.is_broken() else "normal")
-        verb = "Exclude " if thumbnail.getState() == INCLUDE else "Include "
-        self.context_menu.entryconfig(0, label = verb + thumbnail.getFile())
-        self.context_menu.entryconfig(1, label = "Show " + thumbnail.getFile())
+        verb = _("Exclude {file}") if thumbnail.getState() == INCLUDE else _("Include {file}")
+        self.context_menu.entryconfig(0, label = verb.format(file = thumbnail.getFile()))
+        self.context_menu.entryconfig(1, label = _("Show {file}").format(file = thumbnail.getFile()))
         self.context_menu.post(event.x_root, event.y_root)
 
     # ----------------------------------------------------------------------
@@ -3740,7 +3743,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             return t.getFile() if f == "none" else f
         new = [t for t in targets if showfile(t) not in self.dict_file_image]
         if len(new) > self.SHOW_SELECTED_WARN:
-            if not messagebox.askyesno("show selected", str(len(new)) + " Detailfenster öffnen?", parent = self.root):
+            if not messagebox.askyesno(_("show selected"), _("Open {n} detail windows?").format(n = len(new)), parent = self.root):
                 return
         for t in targets:
             self.display_image(t)
@@ -3759,13 +3762,13 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             self.root.config(cursor = "")
         parts = []
         if result["video"]:
-            parts.append(str(result["video"]) + " Video(s): bitte im Detailfenster drucken (Frame wählen)")
+            parts.append(_("{n} video(s): please print in the detail window (choose frame)").format(n = result["video"]))
         if result["broken"]:
-            parts.append(str(result["broken"]) + " nicht lesbare Datei(en)")
+            parts.append(_("{n} unreadable file(s)").format(n = result["broken"]))
         if result["raw_failed"]:
-            parts.append(str(result["raw_failed"]) + " RAW-Datei(en) konnten nicht geladen werden")
+            parts.append(_("{n} RAW file(s) could not be loaded").format(n = result["raw_failed"]))
         if parts:
-            tools.info_box("Nicht gedruckt:\n" + "\n".join(parts), "print selected")
+            tools.info_box(_("Not printed:\n{parts}").format(parts = "\n".join(parts)), _("print selected"))
 
     def _set_state_selected(self, new_state):
         if self.sel_imagetype != Globals.imagetype:
@@ -3961,8 +3964,8 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             if pimg_pil is None:
                 if single: # in a batch the caller reports the failures together
                     tools.info_box(
-                        f"RAW konnte nicht geladen werden: {t.getFile()}",
-                        "fehler"
+                        _("RAW could not be loaded: {file}").format(file = t.getFile()),
+                        _("error")
                     )
                 return "raw_failed"
             filename = os.path.join(
@@ -3998,7 +4001,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         print("ctrl_z pressed.") if self.debug else True
         rc, p_now, p_before = self.UR.process_undo()
         if not rc: # undo was not possible
-            messagebox.showinfo("UNDO", "no further processes which can be undone", parent = self.root)
+            messagebox.showinfo(_("UNDO"), _("no further processes which can be undone"), parent = self.root)
         else:
             self.apply_process_id(p_now, p_before)
             self.endis_buttons()
@@ -4007,7 +4010,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         print("ctrl_y pressed.") if self.debug else True
         rc, p_now, p_before = self.UR.process_redo()
         if not rc:
-            messagebox.showinfo("REDO", "no further processes which can be redone", parent = self.root)
+            messagebox.showinfo(_("REDO"), _("no further processes which can be redone"), parent = self.root)
         else:
             self.apply_process_id(p_now, p_before)
             self.endis_buttons()
@@ -4113,9 +4116,9 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 Globals.list_result_diatisch = []
                 self.win_diatisch = DIAT.Diatisch(self.debug, None, list_diatisch, Globals.list_result_diatisch, self.diatisch_callback) # Y is for debug yes
             elif has_jpeg:
-                messagebox.showinfo("Diatisch", "no images available for Diatisch")
+                messagebox.showinfo("Diatisch", _("no images available for Diatisch"))
             else:
-                messagebox.showinfo("Diatisch", "only jpeg supported by Diatisch")
+                messagebox.showinfo("Diatisch", _("only jpeg supported by Diatisch"))
 
     def diatisch_callback(self): #calback-Funktion called from diatisch on closing
         print("callback from diatisch")
@@ -4157,7 +4160,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
 
     def reset_output_labels(self):
         """Headings above lb_messages / t_text1 back to the initial state (nothing generated yet)."""
-        self.label_messages.config(text = "Messages")
+        self.label_messages.config(text = _("Messages"))
         self.l_label1.config(text = "")
 
     def clear_text(self, o):
@@ -4247,11 +4250,11 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 print("Camera: " + camera_name + " Type: " + type_name +
                       " Suffixes: " + suffixes) if self.debug else True
                 if len(suffixes) == 0:
-                    messagebox.showerror("INIT", "Camera " + camera_name +
-                                         " type " + type_name + " no suffix defined")
+                    messagebox.showerror(_("INIT"), _("Camera {camera} type {type} no suffix defined").format(
+                                         camera = camera_name, type = type_name))
                     exit()
             if type_num == 0:
-                messagebox.showerror("INIT", "Camera " + camera_name + " no type defined")
+                messagebox.showerror(_("INIT"), _("Camera {camera} no type defined").format(camera = camera_name))
                 exit()
 
         # --- pick the camera whose data we want in the flat dicts ---
@@ -4531,4 +4534,4 @@ if __name__ == '__main__':
     app = Dateimeister_support(root, debug)
     root.mainloop()
     
-    
+    

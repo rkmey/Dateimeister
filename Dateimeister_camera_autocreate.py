@@ -19,6 +19,7 @@ import shutil
 import filecmp
 import time
 from time import strftime
+from collections import Counter
 
 from tkinter import messagebox, Menu
 from tkinter.constants import END, EXTENDED
@@ -26,6 +27,7 @@ from tkinter.constants import END, EXTENDED
 import dateimeister_config_xml as DX
 import Undo_Redo as UR
 from tools import Globals
+from i18n import _   # translation function, see i18n.py
 
 
 # CameraAutoCreateMixin adds camera auto-create functionality to
@@ -57,9 +59,9 @@ class CameraAutoCreateMixin:
         self.lb_messages.bind('<Button-3>', self.camauto_context_menu)
 
         self.camauto_menu = Menu(self.lb_messages, tearoff=0)
-        self.camauto_menu.add_command(label="Add to camera", command=self.camauto_add_selected)
-        self.camauto_menu.add_command(label="Undo auto-create", command=self.camauto_undo)
-        self.camauto_menu.add_command(label="Redo auto-create", command=self.camauto_redo)
+        self.camauto_menu.add_command(label=_("Add to camera"), command=self.camauto_add_selected)
+        self.camauto_menu.add_command(label=_("Undo auto-create"), command=self.camauto_undo)
+        self.camauto_menu.add_command(label=_("Redo auto-create"), command=self.camauto_redo)
 
     def camauto_register_message(self, suffix, typname, process_type):
         """generate() ruft das direkt nach lb_messages.insert() fuer jede Image-Zeile auf."""
@@ -88,7 +90,7 @@ class CameraAutoCreateMixin:
 
     def camauto_plan(self, camera_key, entries):
         """Reine Planung, aendert nichts. entries: [(suffix, typname, process_type)].
-        Rueckgabe: (plan, skipped); plan = [dict(ctype, new_type, set_subdir, suffix, process)]."""
+        Rueckgabe: (plan, skipped); plan = [dict(ctype, new_type, set_subdir, suffix, process, subdir)]."""
         cam = self.dict_cameras.get(camera_key, {})
         types_upper = {t.upper(): t for t in cam}
         existing = self.get_camera_suffixes(camera=camera_key)
@@ -99,6 +101,16 @@ class CameraAutoCreateMixin:
         except Exception:
             pass    # XML nicht lesbar: dict_cameras bleibt die Basis
         subdirs = {k.upper(): v for k, v in self.dict_subdirs.items()}
+        existing_subdirs = {}   # {lower case: {spelling: how often}} - current camera only
+        for v in self.dict_subdirs.values():
+            v = (v or "").strip()
+            if v:
+                existing_subdirs.setdefault(v.lower(), Counter())[v] += 1
+        def subdir_for(pt):
+            # subdirs are stored as entered, so the xml holds 'raw', 'Raw', 'RAW' ... If the folder already exists
+            # (case insensitive) at this camera, its spelling is used - never a second spelling. Otherwise lower case.
+            spellings = existing_subdirs.get(pt.lower())
+            return spellings.most_common(1)[0][0] if spellings else pt.lower()
         plan, skipped = [], []
         seen = set()
         created_types = set()
@@ -118,7 +130,8 @@ class CameraAutoCreateMixin:
             set_subdir = new_type or (pt in types_upper and not subdirs.get(pt))
             if new_type:
                 created_types.add(pt)
-            plan.append(dict(ctype=ctype, new_type=new_type, set_subdir=set_subdir, suffix=suffix, process=pt))
+            plan.append(dict(ctype=ctype, new_type=new_type, set_subdir=set_subdir, suffix=suffix, process=pt,
+                             subdir=subdir_for(pt)))
         return plan, skipped
 
     # ------------------------------------------------------------------ action
@@ -128,17 +141,17 @@ class CameraAutoCreateMixin:
             return "break"
         entries = [self.lb_messages_suffix[i] for i in sel if i in self.lb_messages_suffix]
         if not entries:
-            messagebox.showinfo("Add to camera",
-                                "The selected lines are not recognized image files, nothing can be added.",
+            messagebox.showinfo(_("Add to camera"),
+                                _("The selected lines are not recognized image files, nothing can be added."),
                                 parent=self.root)
             return "break"
         camera_key = self.camauto_camera_key()
         if not camera_key or camera_key not in self.dict_cameras:
-            messagebox.showerror("Add to camera", "No camera selected.", parent=self.root)
+            messagebox.showerror(_("Add to camera"), _("No camera selected."), parent=self.root)
             return "break"
         plan, skipped = self.camauto_plan(camera_key, entries)
         if not plan:
-            messagebox.showinfo("Add to camera", "Nothing to add, the suffixes already exist for camera " + camera_key + ".",
+            messagebox.showinfo(_("Add to camera"), _("Nothing to add, the suffixes already exist for camera {camera}.").format(camera=camera_key),
                                 parent=self.root)
             return "break"
 
@@ -150,10 +163,10 @@ class CameraAutoCreateMixin:
         for p in plan:
             DX.new_camera_type_suffix(xml, camera_key, p["ctype"], p["suffix"], ts)
             if DX.new_process_image_camera(xml, camera_key, p["ctype"], p["suffix"], p["process"]) == 2:
-                errors.append("process_type for " + p["suffix"])
+                errors.append(_("process_type for {suffix}").format(suffix=p["suffix"]))
             if p["set_subdir"]:
-                if DX.new_subdir_camera(xml, camera_key, p["ctype"], p["process"].lower()) == 2:
-                    errors.append("subdir for " + p["ctype"])
+                if DX.new_subdir_camera(xml, camera_key, p["ctype"], p["subdir"]) == 2:
+                    errors.append(_("subdir for {type}").format(type=p["ctype"]))
 
         text = "auto-create camera " + camera_key + ": " + ", ".join(p["suffix"] for p in plan)
         self._reg_historize(text)
@@ -164,22 +177,24 @@ class CameraAutoCreateMixin:
         lines = []
         for p in plan:
             if p["new_type"]:
-                lines.append("new type " + p["ctype"] + " (subdir " + p["process"] + ")")
+                lines.append(_("new type {type} (subdir {subdir})").format(type=p["ctype"], subdir=p["subdir"]))
         for p in plan:
-            lines.append("suffix " + p["suffix"] + " -> type " + p["ctype"] + ", process_type " + p["process"])
+            lines.append(_("suffix {suffix} -> type {type}, process_type {process_type}").format(suffix=p["suffix"], type=p["ctype"], process_type=p["process"]))
         for p in plan:
             if p["set_subdir"] and not p["new_type"]:
-                lines.append("subdir of type " + p["ctype"] + " was empty, set to " + p["process"])
+                lines.append(_("subdir of type {type} was empty, set to {subdir}").format(type=p["ctype"], subdir=p["subdir"]))
         # Typzeilen nur einmal
         lines = list(dict.fromkeys(lines))
         if skipped:
-            lines.append("skipped (already defined): " + ", ".join(skipped))
+            lines.append(_("skipped (already defined): {suffixes}").format(suffixes=", ".join(skipped)))
         if errors:
-            lines.append("PROBLEMS: " + "; ".join(errors))
-        messagebox.showinfo("Camera entries created",
-                            "Camera " + camera_key + ":\n\n" + "\n".join(lines) +
-                            "\n\nYou can review / change this in Tools > Edit Cameras...\n"
-                            "Undo: Ctrl-Z in the message list or right mouse button.",
+            lines.append(_("PROBLEMS: {problems}").format(problems="; ".join(errors)))
+        messagebox.showinfo(_("Camera entries created"),
+                            _("Camera {camera}:\n\n{lines}\n\n"
+                              "You can review / change this in {menu}\n"
+                              "Undo: Ctrl-Z in the message list or right mouse button.").format(
+                                camera=camera_key, lines="\n".join(lines),
+                                menu=_("Tools") + " > " + _("Edit Cameras...")),   # same words as in the menu
                             parent=self.root)
         return "break"
 
@@ -188,7 +203,7 @@ class CameraAutoCreateMixin:
         while True:
             rc, p_now, p_undone = self.UR_reg.process_undo()
             if not rc:
-                messagebox.showinfo("UNDO", "no auto-created camera entries which can be undone",
+                messagebox.showinfo(_("UNDO"), _("no auto-created camera entries which can be undone"),
                                     parent=self.root)
                 return "break"
             if self.reg_text.get(p_undone, "").startswith("state before"):
@@ -199,7 +214,7 @@ class CameraAutoCreateMixin:
     def camauto_redo(self, event=None):
         rc, p_now, _p_pred = self.UR_reg.process_redo()
         if not rc:
-            messagebox.showinfo("REDO", "no auto-created camera entries which can be redone", parent=self.root)
+            messagebox.showinfo(_("REDO"), _("no auto-created camera entries which can be redone"), parent=self.root)
             return "break"
         self._reg_apply(p_now, "redone: " + self.reg_text.get(p_now, ""))
         return "break"
@@ -227,7 +242,7 @@ class CameraAutoCreateMixin:
     def _reg_apply(self, pid, info):
         path = self.reg_snapshots.get(pid)
         if not path or not os.path.isfile(path):
-            messagebox.showerror("UNDO / REDO", "snapshot for process " + str(pid) + " not found", parent=self.root)
+            messagebox.showerror(_("UNDO / REDO"), _("snapshot for process {pid} not found").format(pid=pid), parent=self.root)
             return
         camera_key = self.camauto_camera_key()
         types_before = set(self.dict_cameras.get(camera_key, {}))
