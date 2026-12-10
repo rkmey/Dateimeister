@@ -28,6 +28,7 @@ dict_ini_spec = {
     ("scan", "skip_dirs_top"):             {"var": "skip_dirs_top",             "type": "str", "target": "Globals", "action": "warn"},
     ("scan", "skip_dirs_any"):             {"var": "skip_dirs_any",             "type": "str", "target": "Globals", "action": "warn"},
 
+    ("misc", "language"):                  {"var": "language",                  "type": "str", "action": "warn"},
     ("misc", "config_files_xml"):          {"var": "config_files_xml",          "type": "str", "checkdir": "no",  "checkfile": "yes", "action": "error"},
     ("misc", "templatefile"):     {"var": "templatefile",              "type": "str", "checkdir": "no",  "checkfile": "yes", "action": "error"},
     ("misc", "max_configfiles"):  {"var": "max_configfiles",           "type": "int", "action": "error"},

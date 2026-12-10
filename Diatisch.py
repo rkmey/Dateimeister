@@ -36,6 +36,8 @@ from ini_validator import load_and_validate_ini
 
 import cv2
 import matplotlib.pyplot as plt
+import i18n
+from i18n import _   # translation function: _("english text") -> text in the OS language (see i18n.py)
 
 from enum import Enum
 class action(Enum):
@@ -884,7 +886,7 @@ class Diatisch:
         self.processid_displayed = self.UR.get_processid_akt() # used for keep track of predecessor of processid to be displayed from selection in procell_list, initialized to actual processid
 
     def init(self):
-        self.read_ini()
+        self.read_ini("Diatisch.ini")
 
         # initialize the event handler which we use for communication between windows (include / exclude) if not exist
         if not Globals.eventManager:
@@ -1324,8 +1326,7 @@ class Diatisch:
             print(f"camera {self.camera} changed, reload required") if self.debug else True
             self.reload_after_camera_change()
 
-    def read_ini(self):
-        inifile = "Diatisch.ini" 
+    def read_ini(self, inifile):
         # Properties
         # we let ini_validator.py do te work
         from diatisch_ini_properties import dict_ini_spec # contains all the properties
@@ -1335,6 +1336,15 @@ class Diatisch:
         print("Ini-Datei ist vollständig und gültig.")
         print("Beispiel: config_files_xml =", self.config_files_xml, type(self.config_files_xml), self.uncomment)
         print(f"retrieving data from {self.config_files_xml}") if self.debug else True
+        # if ini contains language set env else i18n will use language from os
+        if getattr(self, "language", None):
+            lan = self.language.lower()
+            print (f"set DATEIMEISTER_LANG to {lan}")
+            i18n.set_language(lan)   
+        else:
+            print (f"set DATEIMEISTER_LANG to OS Default")
+
+        globals()["_"] = _
         
         # some operations on selected properties
         self.platform = self.platform.upper()
