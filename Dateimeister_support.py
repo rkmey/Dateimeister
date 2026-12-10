@@ -56,8 +56,6 @@ import Dateimeister_exec as DM
 import Dateimeister_Duplicates as DD
 import Dateimeister_camera as DCAM
 import Dateimeister_camera_autocreate as CAMAUTO
-from i18n import _   # translation function: _("english text") -> text in the OS language (see i18n.py)
-
 
 import Tooltip as TT
 import tools
@@ -70,6 +68,10 @@ import ast
 from ini_validator import load_and_validate_ini
 import print_utils
 from print_preview import PrintPreview
+
+import i18n
+from i18n import _   # translation function: _("english text") -> text in the OS language (see i18n.py)
+
 
 """
 Aliasse
@@ -208,15 +210,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
 
         self.init()
 
-    def init(self):
-        windll = ctypes.windll.kernel32
-        self.codepage = windll.GetUserDefaultUILanguage()
-        self.language = locale.windows_locale[ windll.GetUserDefaultUILanguage() ]
-        os.environ["LANGUAGE"]    = self.language
-        
-        print("Codepage is: " + str(self.codepage) + " language is: " + self.language)
-        
-        inifile = "Dateimeister.ini"
+    def read_ini(self, inifile):
         # Properties
         # we let ini_validator.py do te work
         from dateimeister_ini_properties import dict_ini_spec # contains all the properties
@@ -225,16 +219,33 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         print("Ini-Datei ist vollständig und gültig.")
         print("Beispiel: cfg.max_configfiles =", cfg.max_configfiles, type(cfg.max_configfiles), cfg.templatefile, cfg.proctypes, tools.Globals.config_files_xml)
         print(f"num thumbnails preview is {Globals.num_video_thumbnails}") if self.debug else True
-        print("Proctype: " + self.proctypes) 
-       
+        print("Proctype: " + self.proctypes)
+        # if ini contains language set env else i18n will use language from os
+        if getattr(self, "language", None):
+            lan = self.language.lower()
+            print (f"set DATEIMEISTER_LANG to {lan}")
+            i18n.set_language(lan)    
+
+        globals()["_"] = _
         # some operations on selected properties
-        Globals.temp_files_path    = os.path.join(Globals.datadir, Globals.temp_files_subdir)
         self.platform = self.platform.upper()
         if self.platform != "UNIX" and self.platform != "WINDOWS":
             messagebox.showerror(_("INIT"), _("Platform must be Windows or Unix, not {platform}").format(platform = self.platform))
             exit()
+        Globals.temp_files_path    = os.path.join(Globals.datadir, Globals.temp_files_subdir)
         # end properties
+
+
+    def init(self):
+        self.read_ini("Dateimeister.ini")
         
+        windll = ctypes.windll.kernel32
+        self.codepage = windll.GetUserDefaultUILanguage()
+        self.os_language = locale.windows_locale[ windll.GetUserDefaultUILanguage() ]
+        os.environ["LANGUAGE"]    = self.os_language
+        
+        print("Codepage is: " + str(self.codepage) + " language is: " + self.os_language)
+                
         self.dict_templates = {}
         self.dict_file_image = {}
         self.dict_visible_id_thumbnail_video = {} # holds all visible videos, initially and after scrolling, key: canvas_id, value: thumbnail

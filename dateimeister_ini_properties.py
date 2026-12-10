@@ -28,6 +28,8 @@ dict_ini_spec = {
     ("misc", "proc_types"):                {"var": "proctypes",                 "type": "str", "action": "error"},
     ("misc", "uncomment"):                 {"var": "uncomment",                 "type": "str", "target": "Globals", "action": "error"},
     ("misc", "platform"):                  {"var": "platform",                  "type": "str", "action": "error"},
+    # fehlt language, wird einfach die umgebunsvariable verwendet oder falls nicht gesetzt, der Default aus dem Betriebssystem
+    ("misc", "language"):                  {"var": "language",                  "type": "str", "action": "warn"},
     ("misc", "config_files_xml"):          {"var": "config_files_xml",          "type": "str", "target": "Globals", "action": "error"},
     ("misc", "templatefile"):              {"var": "templatefile",              "type": "str", "checkdir": "no",  "checkfile": "yes", "action": "error"},
     ("misc", "max_configfiles"):           {"var": "max_configfiles",           "type": "int", "action": "error"},
