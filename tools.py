@@ -836,6 +836,18 @@ class ClosingEvent:
         self.obj = obj # an object of Type MyFSImage or MyFSVideo or Dateimeister_support or Dateimeister_duplicates
             
 
+class FSActionEvent:
+    """Fired by the button of an FSImage window which does not toggle INCLUDE / EXCLUDE but
+    asks its owner for an action (e.g. Diatisch: copy source image / delete target image).
+    The owner decides what to do and closes the window.
+
+    filename:  file shown in the window
+    obj:       the FSImage window which fired the event
+    """
+    def __init__(self, filename: str, obj: object):
+        self.filename = filename
+        self.obj = obj
+
 class PrintRequestEvent:
     """Wird gefeuert, wenn irgendwo ein Druckwunsch entsteht.
     Die zentrale Drucklogik (Dateimeister_support) verarbeitet ihn.

@@ -38,7 +38,7 @@ import tools
 import dateimeister_video as DV
 import Tooltip as TT
 
-from tools import Globals, INCLUDE, EXCLUDE, FileStateEvent, ClosingEvent, PrintRequestEvent
+from tools import Globals, INCLUDE, EXCLUDE, FileStateEvent, ClosingEvent, PrintRequestEvent, FSActionEvent
 
 
 # ----------------------------------------------------------------------
@@ -66,7 +66,8 @@ class MyFSImage:
         str_exclude: str = None,
         str_included: str = None,
         str_excluded: str = None,
-        debug: bool = False
+        debug: bool = False,
+        action_event: str = None  # name of an event; if set, the button fires it instead of toggling INCLUDE / EXCLUDE
     ):
 
         self.caller = caller
@@ -77,6 +78,7 @@ class MyFSImage:
         self.str_excluded = str_excluded
         self.debug = debug
         self.file = file
+        self.action_event = action_event
 
         # ------------------------------------------------------------------
         # Display mode (RAW or normal image) comes from the thumbnail's
@@ -719,7 +721,18 @@ class MyFSImage:
             return False
 
     def on_button_state(self):
-        """Toggle INCLUDE / EXCLUDE for this image."""
+        """Toggle INCLUDE / EXCLUDE for this image.
+
+        If an action_event is given (Diatisch: copy / delete), the button does not change the
+        state but asks the owner for an action. The owner closes this window, so nothing
+        may touch the window after the event has been fired.
+        """
+        if self.action_event:
+            Globals.eventManager.generate(
+                self.action_event,
+                FSActionEvent(self.file, self)
+            )
+            return
         if self.thumbnail.getState() == INCLUDE:
             new_state = EXCLUDE
         else:

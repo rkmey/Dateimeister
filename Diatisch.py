@@ -8,6 +8,7 @@ import tkinter.ttk as ttk
 
 from PIL import Image, ImageTk, ImageDraw, ExifTags
 import Tooltip as TT
+from i18n import _   # translation function: _("english text") -> OS language, see i18n.py
 import time
 from datetime import datetime, timezone
 from time import gmtime, strftime
@@ -36,6 +37,7 @@ from ini_validator import load_and_validate_ini
 
 import cv2
 import matplotlib.pyplot as plt
+
 import i18n
 from i18n import _   # translation function: _("english text") -> text in the OS language (see i18n.py)
 
@@ -78,8 +80,8 @@ PROCESS_JPEG     = "JPEG"
 PROCESS_USE_JPEG = "USE_JPEG"
 PROCESS_RAW      = "RAW"
 # labels of the file-menu entries (addressed by label, not by index)
-MENU_LABEL_CHOOSE_PRINTER = "Choose Printer..."
-MENU_LABEL_PRINT          = "Print selected"
+MENU_LABEL_CHOOSE_PRINTER = _("Choose Printer...")
+MENU_LABEL_PRINT          = _("Print selected")
 
 class ScrollableCanvas(tk.Canvas):
     def __init__(self, master, **kwargs):
@@ -98,14 +100,34 @@ class MyImage:
         self.canvas = canvas
         self.selected = 0
         self.was_selected = False
-        # file statistics for tooltip, FSImage display
-        statinfo = os.stat(filename)
-        st_ctime = statinfo.st_ctime
-        st_mtime = statinfo.st_mtime
-        self.filectime = datetime.fromtimestamp(st_ctime).strftime('%Y-%m-%d %H:%M')
-        self.filemtime = datetime.fromtimestamp(st_mtime).strftime('%Y-%m-%d %H:%M')
-        self.filesize  = os.stat(filename).st_size/(1024*1024.0) 
-        
+        # file statistics for tooltip, FSImage display: read lazily (only when needed),
+        # because os.stat is slow on network drives and MyImage objects are copied for every
+        # historized process (historize_process)
+        self._stat = None
+
+    def _get_stat(self):
+        if self._stat is None:
+            try:
+                self._stat = os.stat(self.filename)
+            except OSError:
+                self._stat = False # file not accessible, do not try again
+        return self._stat
+
+    @property
+    def filectime(self):
+        st = self._get_stat()
+        return datetime.fromtimestamp(st.st_ctime).strftime('%Y-%m-%d %H:%M') if st else ""
+
+    @property
+    def filemtime(self):
+        st = self._get_stat()
+        return datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M') if st else ""
+
+    @property
+    def filesize(self):
+        st = self._get_stat()
+        return st.st_size/(1024*1024.0) if st else 0.0
+
     def get_filectime(self):
         return self.filectime
         
@@ -167,28 +189,22 @@ class MyImage:
 class Thumbnail:
     #image = "" # hier stehen Klassenvariablen, im Gegensatz zu den Instanzvariablen
     # The class "constructor" - It's actually an initializer 
-    def __init__(self, image, file, player, canvas, debug, canvas_type, fs_close, fs_button, process_type = None, showfile = None):
+    def __init__(self, image, file, player, canvas, debug, canvas_type, process_type = None, showfile = None):
         self.image = image
         self.file = file
         self.showfile = showfile if showfile else file
         self.process_type = (process_type if process_type else getattr(image, "process_type", "")) or ""
         self.process_type = self.process_type.upper()
         self.player = player 
-        self.fsimage = None
         self.state = FS.INCLUDE
         self.canvas = canvas
         self.debug = debug
         self.canvas_type = canvas_type
-        self.fs_close = fs_close # called on unregister = close
-        self.fs_button = fs_button # called on button pressed
         #self.setState(self.state)
-        # file statistics for tooltip, FSImage display
-        statinfo = os.stat(file)
-        st_ctime = statinfo.st_ctime
-        st_mtime = statinfo.st_mtime
-        self.filectime = datetime.fromtimestamp(st_ctime).strftime('%Y-%m-%d %H:%M')
-        self.filemtime = datetime.fromtimestamp(st_mtime).strftime('%Y-%m-%d %H:%M')
-        self.filesize  = os.stat(file).st_size/(1024*1024.0) 
+        # file statistics for tooltip, FSImage display: read lazily (only when needed),
+        # because os.stat is slow on network drives and Thumbnails are copied for every
+        # historized process (historize_process)
+        self._stat = None
 
         # ------------------------------------------------------------------
         # Metadata store: always exists, so MyFSImage can always access it.
@@ -279,6 +295,29 @@ class Thumbnail:
     def get_metadata(self):
         return self.metadata
 
+    def _get_stat(self):
+        if self._stat is None:
+            try:
+                self._stat = os.stat(self.file)
+            except OSError:
+                self._stat = False # file not accessible, do not try again
+        return self._stat
+
+    @property
+    def filectime(self):
+        st = self._get_stat()
+        return datetime.fromtimestamp(st.st_ctime).strftime('%Y-%m-%d %H:%M') if st else ""
+
+    @property
+    def filemtime(self):
+        st = self._get_stat()
+        return datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M') if st else ""
+
+    @property
+    def filesize(self):
+        st = self._get_stat()
+        return st.st_size/(1024*1024.0) if st else 0.0
+
     def get_filectime(self):
         return self.filectime
         
@@ -296,23 +335,10 @@ class Thumbnail:
         
     def setState(self, state, caller = None, do_save = True):
         print("Thumbnail.setState, state = {:d}".format(state)) if self.debug else True
-        if state != self.state:
-            state_changed = True
-        else:
-            state_changed = False
         self.state = state # neuer Status
-        if self.fsimage is not None: #call fsimage.exclude_call
-            self.fsimage.exclude_call(state) # synchronisiert das FSImge, falls vorhanden
-            if self.fs_button is not None: #call button-method if exists and fsimage is none
-                self.fs_button(self.canvas_type, self, self.state, self.image)
 
     def getState(self):
         return self.state   
-
-    def register_FSimage(self, fsimage):
-        self.fsimage = fsimage
-        if fsimage is None and self.fs_close is not None: #call close-method if exists and fsimage is none
-            self.fs_close(self.canvas_type, self, self.state, self.image)
 
     def getPlayer(self):
         return self.player   
@@ -367,6 +393,11 @@ class Diatisch:
         self.dirchk = tools.DirChecker(self.root, debug)   # Hintergrundpruefung der Verzeichnisse/Dateien (siehe tools.py)
         self.list_imagefiles = list_imagefiles
         #print("List Imagefiles is: " + str(list_imagefiles))
+        self.list_result = list_result  # reference given from caller
+        self.callback = None
+        if callback:
+            self.callback = callback
+        
         # Fenstergröße
         self.physical_width  = self.root.winfo_screenwidth()
         self.physical_height = self.root.winfo_screenheight()
@@ -397,406 +428,6 @@ class Diatisch:
         else:
             print("Debug parameter {:s} not allowed, only j, n or p".format(debug))
             exit(-1)
-
-        self.width  = 0
-        self.height = 0
-
-        self.frame_labels_height = 0.04 # needed for calculation of font size
-        self.label_height = 0.8 # needed for calculation of font size
-        labels_w = .47
-
-        self.Frame_labels = tk.Frame(self.root)
-        self.Frame_labels.place(relx=.0, rely=0.00, relheight=self.frame_labels_height, relwidth=labels_w)
-        self.Frame_labels.configure(relief='flat')
-        self.Frame_labels.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-
-        #set some defaults
-        relw_button = 0.1
-        relh_button = 0.8
-        relw_label = 0.2
-        relh_label = 0.8
-        gap = 0.0
-
-        # the sort radio buttons
-        self.rbvalue = tk.StringVar()
-        self.dict_sort_method = {} # here we keep type(JPEG...) -> sort method(1...4)
-        self.rbg = tk.StringVar()
-
-        dict_widgets = {}
-        dict_widgets["0"] = {
-          "WIDGET":tk.Label,"VAR":"Label_source_ctr","OFFSET":gap,"RELH":relh_label,"RELW":relw_label,"ANCHOR":"CENTER","TEXT":"Num Images Source: 0","FONT":self.text_font}
-        dict_widgets["1"] = {
-          "WIDGET":tk.Radiobutton,"VAR":"rb_g1","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_g,
-          "RB_VAR":self.rbg,"RB_VALUE":"1","TEXT":"sort within type","STATE":tk.NORMAL,"TT":"sort images within type first","FONT":self.text_font}
-        dict_widgets["2"] = {
-          "WIDGET":tk.Radiobutton,"VAR":"rb_g2","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_g,
-          "RB_VAR":self.rbg,"RB_VALUE":"2","TEXT":"sort all","STATE":tk.NORMAL,"TT":"sort images globally over all types","FONT":self.text_font}
-        dict_widgets["3"] = {
-          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas1","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"1","TEXT":"sort name asc","STATE":tk.NORMAL,"TT":"sort images by name(ascending)","FONT":self.text_font}
-        dict_widgets["4"] = {
-          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas2","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"2","TEXT":"sort name desc","STATE":tk.NORMAL,"TT":"sort images by name(descending)","FONT":self.text_font}
-        dict_widgets["5"] = {
-          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas3","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"3","TEXT":"sort mod. asc","STATE":tk.NORMAL,"TT":"sort images by modification date(ascending)","FONT":self.text_font}
-        dict_widgets["6"] = {
-          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas4","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
-          "RB_VAR":self.rbvalue,"RB_VALUE":"4","TEXT":"sort mod. desc","STATE":tk.NORMAL,"TT":"sort images by modification date(descending)","FONT":self.text_font}
-        tools.create_widgets_from_dict(dict_widgets, self.Frame_labels, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
-        self.rbg.set("1")
-        self.rbvalue.set("1")
-        
-        # Frame for process_id, camera and num target
-        self.Frame_labels2 = tk.Frame(self.root)
-        self.Frame_labels2.place(relx=labels_w, rely=0.00, relheight=self.frame_labels_height, relwidth=0.98-labels_w)
-        self.Frame_labels2.configure(relief='flat')
-        self.Frame_labels2.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-
-        # create label for process_id, camera information and button (change camera) and label for target counter
-        relh = .8
-        gap = .001
-        # for the combobox
-        self.cb_camera_var = tk.StringVar(value="Test")
-        
-        dict_widgets = {}
-        dict_widgets["1"] = {
-          "WIDGET":tk.Label,"VAR":"Label_process_id","OFFSET":gap,"RELH":self.label_height,"RELW":.12,"ANCHOR":"CENTER","TEXT":"Process ID: 0","FONT":self.text_font}
-        dict_widgets["2"] = {
-          "WIDGET":tk.Label,"VAR":"Label_camera","OFFSET":gap,"RELH":self.label_height,"RELW":.1,"ANCHOR":"CENTER","TEXT":"Camera: ","FONT":self.text_font}
-        dict_widgets["3"] = {
-          "WIDGET":ttk.Combobox,"VAR":"cb_camera","OFFSET":gap,"RELH":70,"RELW":.5,"ANCHOR":"CENTER","FONT":self.text_font}
-        dict_widgets["4"] = {
-          "WIDGET":tk.Button,"VAR":"button_camera","OFFSET":gap,"RELH":relh,"RELW":.15,"ANCHOR":"CENTER","CALLBACK":self.button_camera_pressed,
-          "TEXT":"edit camera...","STATE":tk.ACTIVE,"TT":"Choose camera...","FONT":self.text_font}
-        dict_widgets["5"] = {
-          "WIDGET":tk.Label,"VAR":"Label_target_ctr","OFFSET":gap,"RELH":self.label_height,"RELW":.20,"ANCHOR":"CENTER","TEXT":"Num Images Target: 0","FONT":self.text_font}
-        tools.create_widgets_from_dict(dict_widgets, self.Frame_labels2, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
-        self.cb_camera.config(textvariable=self.cb_camera_var)
-        self.cb_camera.configure(state = 'readonly') # camera is chosen from the list, index of the selection gives the camera name
-        self.cb_camera.bind('<<ComboboxSelected>>', self.on_camera_selected)
-
-        self.Frame_source = tk.Frame(self.root)
-        self.Frame_source.place(relx=.01, rely=0.05, relheight=0.75, relwidth=0.48)
-        self.Frame_source.configure(relief='flat')
-        self.Frame_source.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-
-        self.Frame_target = tk.Frame(self.root)
-        self.Frame_target.place(relx=.51, rely=0.05, relheight=0.75, relwidth=0.48)
-        self.Frame_target.configure(relief='flat')
-        self.Frame_target.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-
-        self.Frame_source_ctl = tk.Frame(self.root)
-        self.Frame_source_ctl.place(relx=.01, rely=0.82, relheight=0.05, relwidth=0.48)
-        self.Frame_source_ctl.configure(relief='flat')
-        self.Frame_source_ctl.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-
-        self.Frame_target_ctl = tk.Frame(self.root)
-        self.Frame_target_ctl.place(relx=.51, rely=0.82, relheight=0.05, relwidth=0.48)
-        self.Frame_target_ctl.configure(relief='flat')
-        self.Frame_target_ctl.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-        
-        # frames for listboxes
-        # indir
-        self.Frame_indir = tk.LabelFrame(self.root)
-        self.Frame_indir.place(relx=.005, rely=0.87, relheight=0.12, relwidth=0.33)
-        self.Frame_indir.configure(relief='groove')
-        self.Frame_indir.configure(borderwidth="2")
-        self.Frame_indir.configure(text = "indirs")
-        self.Frame_indir.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
-        self.Frame_indir.update()
-        # subframes for listbox and buttons new / apply, checkbox recursive
-        divide = .8
-        self.Frame_indir_lb = tk.LabelFrame(self.Frame_indir)
-        self.Frame_indir_lb.place(relx=.0, rely=0.0, relheight=1, relwidth=divide)
-        self.Frame_indir_lb.configure(relief='groove')
-        self.Frame_indir_lb.configure(borderwidth="2")
-        self.Frame_indir_lb.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_indir_lb.update()
-        self.Frame_indir_misc = tk.LabelFrame(self.Frame_indir)
-        self.Frame_indir_misc.place(relx=divide, rely=0.0, relheight=1, relwidth=1-divide)
-        self.Frame_indir_misc.configure(relief='groove')
-        self.Frame_indir_misc.configure(borderwidth="2")
-        self.Frame_indir_misc.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_indir_misc.update()
-        # cfg
-        self.Frame_cfg = tk.LabelFrame(self.root)
-        self.Frame_cfg.place(relx=.33, rely=0.87, relheight=0.12, relwidth=0.33)
-        self.Frame_cfg.configure(relief='groove')
-        self.Frame_cfg.configure(borderwidth="2")
-        self.Frame_cfg.configure(text = "cfg files")
-        self.Frame_cfg.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_cfg.update()
-        # subframes for listbox and button
-        divide = .8
-        self.Frame_cfg_lb = tk.LabelFrame(self.Frame_cfg)
-        self.Frame_cfg_lb.place(relx=.0, rely=0.0, relheight=1, relwidth=divide)
-        self.Frame_cfg_lb.configure(relief='groove')
-        self.Frame_cfg_lb.configure(borderwidth="2")
-        self.Frame_cfg_lb.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_cfg_lb.update()
-        self.Frame_cfg_misc = tk.LabelFrame(self.Frame_cfg)
-        self.Frame_cfg_misc.place(relx=divide, rely=0.0, relheight=1, relwidth=1-divide)
-        self.Frame_cfg_misc.configure(relief='groove')
-        self.Frame_cfg_misc.configure(borderwidth="2")
-        self.Frame_cfg_misc.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_cfg_misc.update()
-        # outdir
-        self.Frame_outdir = tk.LabelFrame(self.root)
-        self.Frame_outdir.place(relx=.66, rely=0.87, relheight=0.12, relwidth=0.33)
-        self.Frame_outdir.configure(relief='groove')
-        self.Frame_outdir.configure(borderwidth="2")
-        self.Frame_outdir.configure(text = "outdirs")
-        self.Frame_outdir.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_outdir.update()
-        # subframes for listbox and button
-        divide = .8
-        self.Frame_outdir_lb = tk.LabelFrame(self.Frame_outdir)
-        self.Frame_outdir_lb.place(relx=.0, rely=0.0, relheight=1, relwidth=divide)
-        self.Frame_outdir_lb.configure(relief='groove')
-        self.Frame_outdir_lb.configure(borderwidth="2")
-        self.Frame_outdir_lb.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_outdir_lb.update()
-        self.Frame_outdir_misc = tk.LabelFrame(self.Frame_outdir)
-        self.Frame_outdir_misc.place(relx=divide, rely=0.0, relheight=1, relwidth=1-divide)
-        self.Frame_outdir_misc.configure(relief='groove')
-        self.Frame_outdir_misc.configure(borderwidth="2")
-        self.Frame_outdir_misc.configure(background=tools._bgcolor_dbg) if self.debug else True
-        self.Frame_outdir_misc.update()
- 
-        # listbox for Indirs
-        w = .75
-        self.listbox_indir_var = tk.StringVar()
-        self.listbox_indir = tk.Listbox(self.Frame_indir_lb)
-        self.listbox_indir.configure(font=self.text_font)
-        self.listbox_indir.configure(selectmode='single')
-        self.listbox_indir.configure(listvariable=self.listbox_indir_var)
-        self.listbox_indir.bind('<Motion>', self.tooltip_lb_indir)    
-        # Scrollbars
-        VI_INDIR = tk.Scrollbar(self.Frame_indir_lb, orient= VERTICAL)
-        VI_INDIR.config(command = self.listbox_indir.yview)
-        self.listbox_indir.config(yscrollcommand = VI_INDIR.set)
-        HI_INDIR = tk.Scrollbar(self.Frame_indir_lb, orient= HORIZONTAL)
-        HI_INDIR.config(command = self.listbox_indir.xview)
-        tools.place_box_with_scrollbars(self, self.Frame_indir_lb, self.listbox_indir, HI_INDIR, VI_INDIR, .04, .0, .0, .0, .0)
-        self.listbox_indir.config(xscrollcommand = HI_INDIR.set)
-        self.listbox_indir.bind('<Double-1>', self.listbox_indir_double)
-        self.listbox_indir.bind("<<ListboxSelect>>", lambda event: self.listbox_indir_check_exist(event))
-        # Buttons and checkbox
-        #set some defaults
-        relw_button = 0.95
-        relh_button = 0.95
-        relw_entry = 0.8
-        relh_entry = 0.8
-        relw_label = 0.8
-        relh_label = 0.8
-        offset_entry = .01
-        dict_widgets = {}
-        dict_widgets["1"] = {
-          "WIDGET":tk.Button,"VAR":"button_apply_indir","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.listbox_indir_double,"TEXT":"Apply selected","STATE":tk.NORMAL,"TT":"Apply Indir selected","FONT":self.text_font}
-        dict_widgets["2"] = {
-          "WIDGET":tk.Button,"VAR":"button_new_indir","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
-          "CALLBACK":self.new_indir,"TEXT":"New...","STATE":tk.NORMAL,"TT":"SELECT NEW Indir from Fileopen Dialog","FONT":self.text_font}
-        dict_widgets["3"] = {
-          "WIDGET":tk.Checkbutton,"VAR":"cb_recursive","OFFSET":0.1,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START",
-          "RB_VAR":"cb_recursive_var","RB_TYPE":tk.IntVar,"RB_VALUE":"1","TEXT":"recursive","STATE":tk.NORMAL,"TT":"include all subdirs(recursive)","FONT":self.text_font}
-        tools.create_widgets_from_dict(dict_widgets, self.Frame_indir_misc, "VERTICAL", font = self.text_font, bgcolor = tools._bgcolor)
-
-        self.cb_recursive_var.set(1)
-
-        # listbox for config files
-        self.listbox_cfg_var = tk.StringVar()
-        self.listbox_cfg = tk.Listbox(self.Frame_cfg_lb)
-        self.listbox_cfg.configure(font=self.text_font)
-        self.listbox_cfg.configure(selectmode='single')
-        self.listbox_cfg.configure(listvariable=self.listbox_cfg_var)
-        self.listbox_cfg.bind('<Motion>', self.tooltip_lb_cfg)    
-        # Scrollbars
-        VI_CFG = tk.Scrollbar(self.Frame_cfg_lb, orient= VERTICAL)
-        VI_CFG.config(command = self.listbox_cfg.yview)
-        self.listbox_cfg.config(yscrollcommand = VI_CFG.set)
-        HI_CFG = tk.Scrollbar(self.Frame_cfg_lb, orient= HORIZONTAL)
-        HI_CFG.config(command = self.listbox_cfg.xview)
-        tools.place_box_with_scrollbars(self, self.Frame_cfg_lb, self.listbox_cfg, HI_CFG, VI_CFG, .04, .0, .0, .0, .0)
-        self.listbox_cfg.config(xscrollcommand = HI_CFG.set)
-        self.listbox_cfg.bind('<Double-1>', self.listbox_cfg_double)
-        self.listbox_cfg.bind("<<ListboxSelect>>", lambda event: self.listbox_cfg_check_exist(event))
-        # Button
-        self.button_apply_cfg = tk.Button(self.Frame_cfg_misc, text="Apply selected", command=self.listbox_cfg_double)
-        self.button_apply_cfg.place(relx=.0, rely=0.0, relheight=0.3, relwidth=1)
-        self.button_apply_cfg.configure(font=self.text_font)
-
-        # listbox for outdirs
-        self.listbox_outdir_var = tk.StringVar()
-        self.listbox_outdir = tk.Listbox(self.Frame_outdir_lb)
-        self.listbox_outdir.configure(font=self.text_font)
-        self.listbox_outdir.configure(selectmode='single')
-        self.listbox_outdir.configure(listvariable=self.listbox_outdir_var)
-        self.listbox_outdir.bind('<Motion>', self.tooltip_lb_outdir)    
-        # Scrollbars
-        VI_OUTDIR = tk.Scrollbar(self.Frame_outdir_lb, orient= VERTICAL)
-        VI_OUTDIR.config(command = self.listbox_outdir.yview)
-        self.listbox_outdir.config(yscrollcommand = VI_OUTDIR.set)
-        HI_OUTDIR = tk.Scrollbar(self.Frame_outdir_lb, orient= HORIZONTAL)
-        HI_OUTDIR.config(command = self.listbox_outdir.xview)
-        tools.place_box_with_scrollbars(self, self.Frame_outdir_lb, self.listbox_outdir, HI_OUTDIR, VI_OUTDIR, .04, .0, .0, .0, .0)
-        self.listbox_outdir.config(xscrollcommand = HI_OUTDIR.set)
-        self.listbox_outdir.bind("<<ListboxSelect>>", lambda event: self.listbox_outdir_check_exist(event))
-        # Button
-        self.button_apply_outdir = tk.Button(self.Frame_outdir_misc, text="New...", command=self.new_outdir)
-        self.button_apply_outdir.place(relx=0, rely=0.0, relheight=.3, relwidth=1)
-        self.button_apply_outdir.configure(font=self.text_font)
-
-
-        # canvas source with scrollbars
-        self.source_canvas = ScrollableCanvas(self.Frame_source, bg="yellow")
-        self.source_canvas.place(relx=0.0, rely=0.0, relheight=.98, relwidth=.98)
-
-        self.V_source = tk.Scrollbar(self.Frame_source, orient = tk.VERTICAL)
-        self.V_source.config(command=self.source_canvas.yview)
-        self.source_canvas.config(yscrollcommand=self.V_source.set)
-        self.V_source.place(relx = 1, rely = 0,     relheight = 0.98, relwidth = 0.02, anchor = tk.NE)        
-
-        self.H_source = tk.Scrollbar(self.Frame_source, orient = tk.HORIZONTAL)
-        self.H_source.config(command=self.source_canvas.xview)
-        self.source_canvas.config(xscrollcommand=self.H_source.set)
-        self.H_source.place(relx = 0, rely = 1, relheight = 0.02, relwidth = 0.98, anchor = tk.SW)
-
-        self.source_canvas.bind("<Left>",  lambda event: self.source_canvas.xview(tk.SCROLL, -1, "unit"))
-        self.source_canvas.bind("<Right>", lambda event: self.source_canvas.xview(tk.SCROLL,  1, "unit"))
-        self.source_canvas.bind("<Up>",    lambda event: self.source_canvas.yview(tk.SCROLL, -1, "unit"))
-        self.source_canvas.bind("<Down>",  lambda event: self.source_canvas.yview(tk.SCROLL,  1, "unit"))
- 
-        # canvas target with scrollbars
-        self.target_canvas = ScrollableCanvas(self.Frame_target, bg="darkgrey")
-        self.target_canvas.place(relx=0.0, rely=0.0, relheight=.98, relwidth=.98)
-        self.target_canvas.config(xscrollincrement = 10)
-
-        self.V_target = tk.Scrollbar(self.Frame_target, orient = tk.VERTICAL)
-        self.V_target.config(command=self.target_canvas.yview)
-        self.target_canvas.config(yscrollcommand=self.V_target.set)  
-        self.V_target.place(relx = 1, rely = 0,     relheight = 0.98, relwidth = 0.02, anchor = tk.NE)        
-
-        self.H_target = tk.Scrollbar(self.Frame_target, orient = tk.HORIZONTAL)
-        self.H_target.config(command=self.target_canvas.xview)
-        self.target_canvas.config(xscrollcommand=self.H_target.set)
-        self.H_target.place(relx = 0, rely = 1, relheight = 0.02, relwidth = 0.98, anchor = tk.SW)
-        
-        self.target_canvas.bind("<Left>",  lambda event: self.target_canvas.xview(tk.SCROLL, -1, "unit"))
-        self.target_canvas.bind("<Right>", lambda event: self.target_canvas.xview(tk.SCROLL,  1, "unit"))
-        self.target_canvas.bind("<Up>",    lambda event: self.target_canvas.yview(tk.SCROLL, -1, "unit"))
-        self.target_canvas.bind("<Down>",  lambda event: self.target_canvas.yview(tk.SCROLL,  1, "unit"))
- 
-        # source control buttons
-        anz_button_source = 5
-        buttonpos_source  = 0.0
-        relwidth_source   = 1 / anz_button_source
-        self.select_all_button = tk.Button(self.Frame_source_ctl, text="Select all", command=self.select_all_source_images)
-        self.select_all_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
-        buttonpos_source += relwidth_source
-        self.copy_selected_button = tk.Button(self.Frame_source_ctl, text="Copy selected", command=self.copy_selected_source_images)
-        self.copy_selected_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
-        buttonpos_source += relwidth_source
-        self.copy_head_button = tk.Button(self.Frame_source_ctl, text="Copy Head", command=self.copy_selected_source_images_head)
-        self.copy_head_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
-        buttonpos_source += relwidth_source
-        self.copy_tail_button = tk.Button(self.Frame_source_ctl, text="Copy Tail", command=self.copy_selected_source_images_tail)
-        self.copy_tail_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
-
-        # target control buttons
-        anz_button_target = 5
-        buttonpos_target  = 0.0
-        relwidth_target   = 1 / anz_button_source
-        self.delete_selected_button = tk.Button(self.Frame_target_ctl, text="Delete selected", command=self.delete_selected)
-        self.delete_selected_button.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
-        buttonpos_target += relwidth_target
-        self.button_undo = tk.Button(self.Frame_target_ctl, text="Undo", command=self.button_undo_h)
-        self.button_undo.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
-        buttonpos_target += relwidth_target
-        self.button_redo = tk.Button(self.Frame_target_ctl, text="Redo", command=self.button_redo_h)
-        self.button_redo.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
-        buttonpos_target += relwidth_target
-        self.button_processlist = tk.Button(self.Frame_target_ctl, text="Process List", command=self.button_processlist_pressed)
-        self.button_processlist.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
-        buttonpos_target += relwidth_target
-        self.button_exec = tk.Button(self.Frame_target_ctl, text="Exec", command=self.button_exec_pressed)
-        self.button_exec.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
-
-        self.button_undo.config(state = tk.DISABLED)
-        self.button_redo.config(state = tk.DISABLED)
-        self.button_exec.config(state = tk.DISABLED)
-        self.root.bind('<Control-z>', lambda event: self.process_undo(event))
-        self.root.bind('<Control-y>', lambda event: self.process_redo(event))
-
-
-        self.source_row, self.source_col = 0, 0
-        self.target_row, self.target_col = 0, 0
-        self.drag_started_in = ""
-
-        #self.source_canvas.bind("<ButtonPress-1>", self.start_drag)
-        #self.target_canvas.bind("<ButtonRelease-1>", self.drop)
-        self.target_canvas.bind("<B1-Motion>", self.on_motion)
-        self.root.bind("<ButtonPress-1>", self.start_drag)
-        self.root.bind("<ButtonRelease-1>", self.drop)
-        
-        # bind double click to show FSImage
-        self.source_canvas.bind("<Double-Button-1>", self.canvas_image_source_show)
-        self.target_canvas.bind("<Double-Button-1>", self.canvas_image_target_show)
-
-
-        # tooltips, context-menu
-        self.tooltiptext_st = ""
-        self.tooltiptext_tt = ""
-        self.source_canvas.bind("<Button-3>", self.show_context_menu_source) 
-        self.source_canvas.bind('<Motion>', self.tooltip_imagefile_source)    
-        self.target_canvas.bind("<Button-3>", self.show_context_menu_target) 
-        self.target_canvas.bind('<Motion>', self.tooltip_imagefile_target)    
-        #self.target_canvas.bind('<Motion>', lambda event, i = self.target_canvas, j = self.dict_target_images, k = "target": self.tooltip_imagefile(event, i, j, k))    
-        self.st = TT.ToolTip(self.source_canvas, "no images available", delay=0, follow = True)
-        self.tt = TT.ToolTip(self.target_canvas, "no images available", delay=0, follow = True)
-        self.tooltiptext_lb_indir = ""
-        self.tt_lb_indir = TT.ToolTip(self.listbox_indir, "no item available", delay=0, follow = True)
-        self.tooltiptext_lb_cfg = ""
-        self.tt_lb_cfg = TT.ToolTip(self.listbox_cfg, "no item available", delay=0, follow = True)
-        self.tooltiptext_lb_outdir = ""
-        self.tt_lb_outdir = TT.ToolTip(self.listbox_outdir, "no item available", delay=0, follow = True)
-
-        # temporary storage of dragged images while dragging
-        self.list_dragged_images = []
-
-        # dict and list of source / target images, to be historized
-        self.dict_source_images = {} # ID -> MyImage
-        self.dict_target_images = {} # ID -> MyImage
-        self.list_source_images = []
-        self.list_target_images = []
-        self.dict_file_FSImage_source = {}
-        self.dict_file_FSImage_target = {}
-        self.list_result = list_result  # reference given from caller
-        self.callback = None
-        if callback:
-            self.callback = callback
-        
-        # Undo /Redo control
-        self.UR = UR.Undo_Redo_Diatisch(self.debug_p)
-        self.dict_processid_histobj = {} # key processid to be applied value: histobj
-        # Undo /Redo control end
-
-        self.event_source = None
-        self.event_target = None
-
-        # Create the context menues
-        self.context_menu_source = tk.Menu(self.source_canvas, tearoff=0)
-        self.context_menu_source.add_command(label="Show"   , command=self.canvas_image_source_event)    
-        self.context_menu_source.add_command(label="Copy Selected"   , command=self.copy_selected_source_images)    
-        self.context_menu_source.add_command(label="Copy "   , command=self.copy_single_source_image)    
-        self.context_menu_source.add_command(label="Print", command=self.print_image_under_menu)
-        self.context_menu_target = tk.Menu(self.target_canvas, tearoff=0)
-        self.context_menu_target.add_command(label="Show"   , command=self.canvas_image_target_event)  
-        self.context_menu_target.add_command(label="Delete Selected"   , command=self.delete_selected_target_images)    
-        self.context_menu_target.add_command(label="Delete "   , command=self.delete_single_target_image)    
-
-        self.context_menu_target.add_command(label="Print", command=self.print_image_under_menu)
 
         self.default_indir  = ""
         self.datadir = ""
@@ -882,11 +513,407 @@ class Diatisch:
         self.root.after(0, self.resize) # force window height / width to work and call initial resize for fonts
         self.init()
         # historize initial state
-        self.historize_process("initial")
+        self.historize_process(_("initial"))
         self.processid_displayed = self.UR.get_processid_akt() # used for keep track of predecessor of processid to be displayed from selection in procell_list, initialized to actual processid
 
     def init(self):
         self.read_ini("Diatisch.ini")
+
+        self.width  = 0
+        self.height = 0
+
+        self.frame_labels_height = 0.04 # needed for calculation of font size
+        self.label_height = 0.8 # needed for calculation of font size
+        labels_w = .47
+
+        self.Frame_labels = tk.Frame(self.root)
+        self.Frame_labels.place(relx=.0, rely=0.00, relheight=self.frame_labels_height, relwidth=labels_w)
+        self.Frame_labels.configure(relief='flat')
+        self.Frame_labels.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        #set some defaults
+        relw_button = 0.1
+        relh_button = 0.8
+        relw_label = 0.2
+        relh_label = 0.8
+        gap = 0.0
+
+        # the sort radio buttons
+        self.rbvalue = tk.StringVar()
+        self.dict_sort_method = {} # here we keep type(JPEG...) -> sort method(1...4)
+        self.rbg = tk.StringVar()
+
+        dict_widgets = {}
+        dict_widgets["0"] = {
+          "WIDGET":tk.Label,"VAR":"Label_source_ctr","OFFSET":gap,"RELH":relh_label,"RELW":relw_label,"ANCHOR":"CENTER","TEXT":_("Num Images Source: {:d}").format(0),"FONT":self.text_font}
+        dict_widgets["1"] = {
+          "WIDGET":tk.Radiobutton,"VAR":"rb_g1","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_g,
+          "RB_VAR":self.rbg,"RB_VALUE":"1","TEXT":_("sort within type"),"STATE":tk.NORMAL,"TT":_("sort images within type first"),"FONT":self.text_font}
+        dict_widgets["2"] = {
+          "WIDGET":tk.Radiobutton,"VAR":"rb_g2","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_g,
+          "RB_VAR":self.rbg,"RB_VALUE":"2","TEXT":_("sort all"),"STATE":tk.NORMAL,"TT":_("sort images globally over all types"),"FONT":self.text_font}
+        dict_widgets["3"] = {
+          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas1","OFFSET":0.01,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
+          "RB_VAR":self.rbvalue,"RB_VALUE":"1","TEXT":_("sort name asc"),"STATE":tk.NORMAL,"TT":_("sort images by name(ascending)"),"FONT":self.text_font}
+        dict_widgets["4"] = {
+          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas2","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
+          "RB_VAR":self.rbvalue,"RB_VALUE":"2","TEXT":_("sort name desc"),"STATE":tk.NORMAL,"TT":_("sort images by name(descending)"),"FONT":self.text_font}
+        dict_widgets["5"] = {
+          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas3","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
+          "RB_VAR":self.rbvalue,"RB_VALUE":"3","TEXT":_("sort mod. asc"),"STATE":tk.NORMAL,"TT":_("sort images by modification date(ascending)"),"FONT":self.text_font}
+        dict_widgets["6"] = {
+          "WIDGET":tk.Radiobutton,"VAR":"rb_sort_canvas4","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER","CALLBACK":self.rb_sort,
+          "RB_VAR":self.rbvalue,"RB_VALUE":"4","TEXT":_("sort mod. desc"),"STATE":tk.NORMAL,"TT":_("sort images by modification date(descending)"),"FONT":self.text_font}
+        tools.create_widgets_from_dict(dict_widgets, self.Frame_labels, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
+        self.rbg.set("1")
+        self.rbvalue.set("1")
+        
+        # Frame for process_id, camera and num target
+        self.Frame_labels2 = tk.Frame(self.root)
+        self.Frame_labels2.place(relx=labels_w, rely=0.00, relheight=self.frame_labels_height, relwidth=0.98-labels_w)
+        self.Frame_labels2.configure(relief='flat')
+        self.Frame_labels2.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        # create label for process_id, camera information and button (change camera) and label for target counter
+        relh = .8
+        gap = .001
+        # for the combobox
+        self.cb_camera_var = tk.StringVar(value="Test")
+        
+        dict_widgets = {}
+        dict_widgets["1"] = {
+          "WIDGET":tk.Label,"VAR":"Label_process_id","OFFSET":gap,"RELH":self.label_height,"RELW":.12,"ANCHOR":"CENTER","TEXT":_("Process ID: {:d}").format(0),"FONT":self.text_font}
+        dict_widgets["2"] = {
+          "WIDGET":tk.Label,"VAR":"Label_camera","OFFSET":gap,"RELH":self.label_height,"RELW":.1,"ANCHOR":"CENTER","TEXT":_("Camera: "),"FONT":self.text_font}
+        dict_widgets["3"] = {
+          "WIDGET":ttk.Combobox,"VAR":"cb_camera","OFFSET":gap,"RELH":70,"RELW":.5,"ANCHOR":"CENTER","FONT":self.text_font}
+        dict_widgets["4"] = {
+          "WIDGET":tk.Button,"VAR":"button_camera","OFFSET":gap,"RELH":relh,"RELW":.15,"ANCHOR":"CENTER","CALLBACK":self.button_camera_pressed,
+          "TEXT":_("edit camera..."),"STATE":tk.ACTIVE,"TT":_("Choose camera..."),"FONT":self.text_font}
+        dict_widgets["5"] = {
+          "WIDGET":tk.Label,"VAR":"Label_target_ctr","OFFSET":gap,"RELH":self.label_height,"RELW":.20,"ANCHOR":"CENTER","TEXT":_("Num Images Target: {:d}").format(0),"FONT":self.text_font}
+        tools.create_widgets_from_dict(dict_widgets, self.Frame_labels2, "HORIZONTAL", font = self.text_font, bgcolor = tools._bgcolor)
+        self.cb_camera.config(textvariable=self.cb_camera_var)
+        self.cb_camera.configure(state = 'readonly') # camera is chosen from the list, index of the selection gives the camera name
+        self.cb_camera.bind('<<ComboboxSelected>>', self.on_camera_selected)
+
+        self.Frame_source = tk.Frame(self.root)
+        self.Frame_source.place(relx=.01, rely=0.05, relheight=0.75, relwidth=0.48)
+        self.Frame_source.configure(relief='flat')
+        self.Frame_source.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        self.Frame_target = tk.Frame(self.root)
+        self.Frame_target.place(relx=.51, rely=0.05, relheight=0.75, relwidth=0.48)
+        self.Frame_target.configure(relief='flat')
+        self.Frame_target.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        self.Frame_source_ctl = tk.Frame(self.root)
+        self.Frame_source_ctl.place(relx=.01, rely=0.82, relheight=0.05, relwidth=0.48)
+        self.Frame_source_ctl.configure(relief='flat')
+        self.Frame_source_ctl.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+
+        self.Frame_target_ctl = tk.Frame(self.root)
+        self.Frame_target_ctl.place(relx=.51, rely=0.82, relheight=0.05, relwidth=0.48)
+        self.Frame_target_ctl.configure(relief='flat')
+        self.Frame_target_ctl.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+        
+        # frames for listboxes
+        # indir
+        self.Frame_indir = tk.LabelFrame(self.root)
+        self.Frame_indir.place(relx=.005, rely=0.87, relheight=0.12, relwidth=0.33)
+        self.Frame_indir.configure(relief='groove')
+        self.Frame_indir.configure(borderwidth="2")
+        self.Frame_indir.configure(text = _("indirs"))
+        self.Frame_indir.configure(background=tools._bgcolor_dbg) if self.debug else True # uncomment for same colour as window (default) or depend on debug
+        self.Frame_indir.update()
+        # subframes for listbox and buttons new / apply, checkbox recursive
+        divide = .8
+        self.Frame_indir_lb = tk.LabelFrame(self.Frame_indir)
+        self.Frame_indir_lb.place(relx=.0, rely=0.0, relheight=1, relwidth=divide)
+        self.Frame_indir_lb.configure(relief='groove')
+        self.Frame_indir_lb.configure(borderwidth="2")
+        self.Frame_indir_lb.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_indir_lb.update()
+        self.Frame_indir_misc = tk.LabelFrame(self.Frame_indir)
+        self.Frame_indir_misc.place(relx=divide, rely=0.0, relheight=1, relwidth=1-divide)
+        self.Frame_indir_misc.configure(relief='groove')
+        self.Frame_indir_misc.configure(borderwidth="2")
+        self.Frame_indir_misc.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_indir_misc.update()
+        # cfg
+        self.Frame_cfg = tk.LabelFrame(self.root)
+        self.Frame_cfg.place(relx=.33, rely=0.87, relheight=0.12, relwidth=0.33)
+        self.Frame_cfg.configure(relief='groove')
+        self.Frame_cfg.configure(borderwidth="2")
+        self.Frame_cfg.configure(text = _("cfg files"))
+        self.Frame_cfg.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_cfg.update()
+        # subframes for listbox and button
+        divide = .8
+        self.Frame_cfg_lb = tk.LabelFrame(self.Frame_cfg)
+        self.Frame_cfg_lb.place(relx=.0, rely=0.0, relheight=1, relwidth=divide)
+        self.Frame_cfg_lb.configure(relief='groove')
+        self.Frame_cfg_lb.configure(borderwidth="2")
+        self.Frame_cfg_lb.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_cfg_lb.update()
+        self.Frame_cfg_misc = tk.LabelFrame(self.Frame_cfg)
+        self.Frame_cfg_misc.place(relx=divide, rely=0.0, relheight=1, relwidth=1-divide)
+        self.Frame_cfg_misc.configure(relief='groove')
+        self.Frame_cfg_misc.configure(borderwidth="2")
+        self.Frame_cfg_misc.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_cfg_misc.update()
+        # outdir
+        self.Frame_outdir = tk.LabelFrame(self.root)
+        self.Frame_outdir.place(relx=.66, rely=0.87, relheight=0.12, relwidth=0.33)
+        self.Frame_outdir.configure(relief='groove')
+        self.Frame_outdir.configure(borderwidth="2")
+        self.Frame_outdir.configure(text = _("outdirs"))
+        self.Frame_outdir.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_outdir.update()
+        # subframes for listbox and button
+        divide = .8
+        self.Frame_outdir_lb = tk.LabelFrame(self.Frame_outdir)
+        self.Frame_outdir_lb.place(relx=.0, rely=0.0, relheight=1, relwidth=divide)
+        self.Frame_outdir_lb.configure(relief='groove')
+        self.Frame_outdir_lb.configure(borderwidth="2")
+        self.Frame_outdir_lb.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_outdir_lb.update()
+        self.Frame_outdir_misc = tk.LabelFrame(self.Frame_outdir)
+        self.Frame_outdir_misc.place(relx=divide, rely=0.0, relheight=1, relwidth=1-divide)
+        self.Frame_outdir_misc.configure(relief='groove')
+        self.Frame_outdir_misc.configure(borderwidth="2")
+        self.Frame_outdir_misc.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.Frame_outdir_misc.update()
+ 
+        # listbox for Indirs
+        w = .75
+        self.listbox_indir_var = tk.StringVar()
+        self.listbox_indir = tk.Listbox(self.Frame_indir_lb)
+        self.listbox_indir.configure(font=self.text_font)
+        self.listbox_indir.configure(selectmode='single')
+        self.listbox_indir.configure(listvariable=self.listbox_indir_var)
+        self.listbox_indir.bind('<Motion>', self.tooltip_lb_indir)    
+        # Scrollbars
+        VI_INDIR = tk.Scrollbar(self.Frame_indir_lb, orient= VERTICAL)
+        VI_INDIR.config(command = self.listbox_indir.yview)
+        self.listbox_indir.config(yscrollcommand = VI_INDIR.set)
+        HI_INDIR = tk.Scrollbar(self.Frame_indir_lb, orient= HORIZONTAL)
+        HI_INDIR.config(command = self.listbox_indir.xview)
+        tools.place_box_with_scrollbars(self, self.Frame_indir_lb, self.listbox_indir, HI_INDIR, VI_INDIR, .04, .0, .0, .0, .0)
+        self.listbox_indir.config(xscrollcommand = HI_INDIR.set)
+        self.listbox_indir.bind('<Double-1>', self.listbox_indir_double)
+        self.listbox_indir.bind("<<ListboxSelect>>", lambda event: self.listbox_indir_check_exist(event))
+        # Buttons and checkbox
+        #set some defaults
+        relw_button = 0.95
+        relh_button = 0.95
+        relw_entry = 0.8
+        relh_entry = 0.8
+        relw_label = 0.8
+        relh_label = 0.8
+        offset_entry = .01
+        dict_widgets = {}
+        dict_widgets["1"] = {
+          "WIDGET":tk.Button,"VAR":"button_apply_indir","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.listbox_indir_double,"TEXT":_("Apply selected"),"STATE":tk.NORMAL,"TT":_("Apply Indir selected"),"FONT":self.text_font}
+        dict_widgets["2"] = {
+          "WIDGET":tk.Button,"VAR":"button_new_indir","OFFSET":0.00,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"CENTER",
+          "CALLBACK":self.new_indir,"TEXT":_("New..."),"STATE":tk.NORMAL,"TT":_("SELECT NEW Indir from Fileopen Dialog"),"FONT":self.text_font}
+        dict_widgets["3"] = {
+          "WIDGET":tk.Checkbutton,"VAR":"cb_recursive","OFFSET":0.1,"RELH":relh_button,"RELW":relw_button,"ANCHOR":"START",
+          "RB_VAR":"cb_recursive_var","RB_TYPE":tk.IntVar,"RB_VALUE":"1","TEXT":_("recursive"),"STATE":tk.NORMAL,"TT":_("include all subdirs(recursive)"),"FONT":self.text_font}
+        tools.create_widgets_from_dict(dict_widgets, self.Frame_indir_misc, "VERTICAL", font = self.text_font, bgcolor = tools._bgcolor)
+
+        self.cb_recursive_var.set(1)
+
+        # listbox for config files
+        self.listbox_cfg_var = tk.StringVar()
+        self.listbox_cfg = tk.Listbox(self.Frame_cfg_lb)
+        self.listbox_cfg.configure(font=self.text_font)
+        self.listbox_cfg.configure(selectmode='single')
+        self.listbox_cfg.configure(listvariable=self.listbox_cfg_var)
+        self.listbox_cfg.bind('<Motion>', self.tooltip_lb_cfg)    
+        # Scrollbars
+        VI_CFG = tk.Scrollbar(self.Frame_cfg_lb, orient= VERTICAL)
+        VI_CFG.config(command = self.listbox_cfg.yview)
+        self.listbox_cfg.config(yscrollcommand = VI_CFG.set)
+        HI_CFG = tk.Scrollbar(self.Frame_cfg_lb, orient= HORIZONTAL)
+        HI_CFG.config(command = self.listbox_cfg.xview)
+        tools.place_box_with_scrollbars(self, self.Frame_cfg_lb, self.listbox_cfg, HI_CFG, VI_CFG, .04, .0, .0, .0, .0)
+        self.listbox_cfg.config(xscrollcommand = HI_CFG.set)
+        self.listbox_cfg.bind('<Double-1>', self.listbox_cfg_double)
+        self.listbox_cfg.bind("<<ListboxSelect>>", lambda event: self.listbox_cfg_check_exist(event))
+        # Button
+        self.button_apply_cfg = tk.Button(self.Frame_cfg_misc, text=_("Apply selected"), command=self.listbox_cfg_double)
+        self.button_apply_cfg.place(relx=.0, rely=0.0, relheight=0.3, relwidth=1)
+        self.button_apply_cfg.configure(font=self.text_font)
+
+        # listbox for outdirs
+        self.listbox_outdir_var = tk.StringVar()
+        self.listbox_outdir = tk.Listbox(self.Frame_outdir_lb)
+        self.listbox_outdir.configure(font=self.text_font)
+        self.listbox_outdir.configure(selectmode='single')
+        self.listbox_outdir.configure(listvariable=self.listbox_outdir_var)
+        self.listbox_outdir.bind('<Motion>', self.tooltip_lb_outdir)    
+        # Scrollbars
+        VI_OUTDIR = tk.Scrollbar(self.Frame_outdir_lb, orient= VERTICAL)
+        VI_OUTDIR.config(command = self.listbox_outdir.yview)
+        self.listbox_outdir.config(yscrollcommand = VI_OUTDIR.set)
+        HI_OUTDIR = tk.Scrollbar(self.Frame_outdir_lb, orient= HORIZONTAL)
+        HI_OUTDIR.config(command = self.listbox_outdir.xview)
+        tools.place_box_with_scrollbars(self, self.Frame_outdir_lb, self.listbox_outdir, HI_OUTDIR, VI_OUTDIR, .04, .0, .0, .0, .0)
+        self.listbox_outdir.config(xscrollcommand = HI_OUTDIR.set)
+        self.listbox_outdir.bind("<<ListboxSelect>>", lambda event: self.listbox_outdir_check_exist(event))
+        # Button
+        self.button_apply_outdir = tk.Button(self.Frame_outdir_misc, text=_("New..."), command=self.new_outdir)
+        self.button_apply_outdir.place(relx=0, rely=0.0, relheight=.3, relwidth=1)
+        self.button_apply_outdir.configure(font=self.text_font)
+
+
+        # canvas source with scrollbars
+        self.source_canvas = ScrollableCanvas(self.Frame_source, bg="yellow")
+        self.source_canvas.place(relx=0.0, rely=0.0, relheight=.98, relwidth=.98)
+
+        self.V_source = tk.Scrollbar(self.Frame_source, orient = tk.VERTICAL)
+        self.V_source.config(command=self.source_canvas.yview)
+        self.source_canvas.config(yscrollcommand=self.V_source.set)
+        self.V_source.place(relx = 1, rely = 0,     relheight = 0.98, relwidth = 0.02, anchor = tk.NE)        
+
+        self.H_source = tk.Scrollbar(self.Frame_source, orient = tk.HORIZONTAL)
+        self.H_source.config(command=self.source_canvas.xview)
+        self.source_canvas.config(xscrollcommand=self.H_source.set)
+        self.H_source.place(relx = 0, rely = 1, relheight = 0.02, relwidth = 0.98, anchor = tk.SW)
+
+        self.source_canvas.bind("<Left>",  lambda event: self.source_canvas.xview(tk.SCROLL, -1, "unit"))
+        self.source_canvas.bind("<Right>", lambda event: self.source_canvas.xview(tk.SCROLL,  1, "unit"))
+        self.source_canvas.bind("<Up>",    lambda event: self.source_canvas.yview(tk.SCROLL, -1, "unit"))
+        self.source_canvas.bind("<Down>",  lambda event: self.source_canvas.yview(tk.SCROLL,  1, "unit"))
+ 
+        # canvas target with scrollbars
+        self.target_canvas = ScrollableCanvas(self.Frame_target, bg="darkgrey")
+        self.target_canvas.place(relx=0.0, rely=0.0, relheight=.98, relwidth=.98)
+        self.target_canvas.config(xscrollincrement = 10)
+
+        self.V_target = tk.Scrollbar(self.Frame_target, orient = tk.VERTICAL)
+        self.V_target.config(command=self.target_canvas.yview)
+        self.target_canvas.config(yscrollcommand=self.V_target.set)  
+        self.V_target.place(relx = 1, rely = 0,     relheight = 0.98, relwidth = 0.02, anchor = tk.NE)        
+
+        self.H_target = tk.Scrollbar(self.Frame_target, orient = tk.HORIZONTAL)
+        self.H_target.config(command=self.target_canvas.xview)
+        self.target_canvas.config(xscrollcommand=self.H_target.set)
+        self.H_target.place(relx = 0, rely = 1, relheight = 0.02, relwidth = 0.98, anchor = tk.SW)
+        
+        self.target_canvas.bind("<Left>",  lambda event: self.target_canvas.xview(tk.SCROLL, -1, "unit"))
+        self.target_canvas.bind("<Right>", lambda event: self.target_canvas.xview(tk.SCROLL,  1, "unit"))
+        self.target_canvas.bind("<Up>",    lambda event: self.target_canvas.yview(tk.SCROLL, -1, "unit"))
+        self.target_canvas.bind("<Down>",  lambda event: self.target_canvas.yview(tk.SCROLL,  1, "unit"))
+ 
+        # source control buttons
+        anz_button_source = 5
+        buttonpos_source  = 0.0
+        relwidth_source   = 1 / anz_button_source
+        self.select_all_button = tk.Button(self.Frame_source_ctl, text=_("Select all"), command=self.select_all_source_images)
+        self.select_all_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
+        buttonpos_source += relwidth_source
+        self.copy_selected_button = tk.Button(self.Frame_source_ctl, text=_("Copy selected"), command=self.copy_selected_source_images)
+        self.copy_selected_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
+        buttonpos_source += relwidth_source
+        self.copy_head_button = tk.Button(self.Frame_source_ctl, text=_("Copy Head"), command=self.copy_selected_source_images_head)
+        self.copy_head_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
+        buttonpos_source += relwidth_source
+        self.copy_tail_button = tk.Button(self.Frame_source_ctl, text=_("Copy Tail"), command=self.copy_selected_source_images_tail)
+        self.copy_tail_button.place(relx=buttonpos_source, rely=0.01, relheight=0.98, relwidth=relwidth_source)
+
+        # target control buttons
+        anz_button_target = 5
+        buttonpos_target  = 0.0
+        relwidth_target   = 1 / anz_button_source
+        self.delete_selected_button = tk.Button(self.Frame_target_ctl, text=_("Delete selected"), command=self.delete_selected)
+        self.delete_selected_button.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
+        buttonpos_target += relwidth_target
+        self.button_undo = tk.Button(self.Frame_target_ctl, text=_("Undo"), command=self.button_undo_h)
+        self.button_undo.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
+        buttonpos_target += relwidth_target
+        self.button_redo = tk.Button(self.Frame_target_ctl, text=_("Redo"), command=self.button_redo_h)
+        self.button_redo.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
+        buttonpos_target += relwidth_target
+        self.button_processlist = tk.Button(self.Frame_target_ctl, text=_("Process List"), command=self.button_processlist_pressed)
+        self.button_processlist.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
+        buttonpos_target += relwidth_target
+        self.button_exec = tk.Button(self.Frame_target_ctl, text=_("Exec"), command=self.button_exec_pressed)
+        self.button_exec.place(relx=buttonpos_target, rely=0.01, relheight=0.98, relwidth=relwidth_target)
+
+        self.button_undo.config(state = tk.DISABLED)
+        self.button_redo.config(state = tk.DISABLED)
+        self.button_exec.config(state = tk.DISABLED)
+        self.root.bind('<Control-z>', lambda event: self.process_undo(event))
+        self.root.bind('<Control-y>', lambda event: self.process_redo(event))
+
+
+        self.source_row, self.source_col = 0, 0
+        self.target_row, self.target_col = 0, 0
+        self.drag_started_in = ""
+
+        #self.source_canvas.bind("<ButtonPress-1>", self.start_drag)
+        #self.target_canvas.bind("<ButtonRelease-1>", self.drop)
+        self.target_canvas.bind("<B1-Motion>", self.on_motion)
+        self.root.bind("<ButtonPress-1>", self.start_drag)
+        self.root.bind("<ButtonRelease-1>", self.drop)
+        
+        # bind double click to show FSImage
+        self.source_canvas.bind("<Double-Button-1>", self.canvas_image_source_show)
+        self.target_canvas.bind("<Double-Button-1>", self.canvas_image_target_show)
+
+
+        # tooltips, context-menu
+        self.tooltiptext_st = ""
+        self.tooltiptext_tt = ""
+        self.source_canvas.bind("<Button-3>", self.show_context_menu_source) 
+        self.source_canvas.bind('<Motion>', self.tooltip_imagefile_source)    
+        self.target_canvas.bind("<Button-3>", self.show_context_menu_target) 
+        self.target_canvas.bind('<Motion>', self.tooltip_imagefile_target)    
+        #self.target_canvas.bind('<Motion>', lambda event, i = self.target_canvas, j = self.dict_target_images, k = "target": self.tooltip_imagefile(event, i, j, k))    
+        self.st = TT.ToolTip(self.source_canvas, _("no images available"), delay=0, follow = True)
+        self.tt = TT.ToolTip(self.target_canvas, _("no images available"), delay=0, follow = True)
+        self.tooltiptext_lb_indir = ""
+        self.tt_lb_indir = TT.ToolTip(self.listbox_indir, _("no item available"), delay=0, follow = True)
+        self.tooltiptext_lb_cfg = ""
+        self.tt_lb_cfg = TT.ToolTip(self.listbox_cfg, _("no item available"), delay=0, follow = True)
+        self.tooltiptext_lb_outdir = ""
+        self.tt_lb_outdir = TT.ToolTip(self.listbox_outdir, _("no item available"), delay=0, follow = True)
+
+        # temporary storage of dragged images while dragging
+        self.list_dragged_images = []
+
+        # dict and list of source / target images, to be historized
+        self.dict_source_images = {} # ID -> MyImage
+        self.dict_target_images = {} # ID -> MyImage
+        self.list_source_images = []
+        self.list_target_images = []
+        self.dict_file_FSImage_source = {}
+        self.dict_file_FSImage_target = {}
+        
+        # Undo /Redo control
+        self.UR = UR.Undo_Redo_Diatisch(self.debug_p)
+        self.dict_processid_histobj = {} # key processid to be applied value: histobj
+        # Undo /Redo control end
+
+        self.event_source = None
+        self.event_target = None
+
+        # Create the context menues
+        self.context_menu_source = tk.Menu(self.source_canvas, tearoff=0)
+        self.context_menu_source.add_command(label=_("Show")   , command=self.canvas_image_source_event)    
+        self.context_menu_source.add_command(label=_("Copy Selected")   , command=self.copy_selected_source_images)    
+        self.context_menu_source.add_command(label="Copy "   , command=self.copy_single_source_image)    
+        self.context_menu_source.add_command(label=_("Print"), command=self.print_image_under_menu)
+        self.context_menu_target = tk.Menu(self.target_canvas, tearoff=0)
+        self.context_menu_target.add_command(label=_("Show")   , command=self.canvas_image_target_event)  
+        self.context_menu_target.add_command(label=_("Delete Selected")   , command=self.delete_selected_target_images)    
+        self.context_menu_target.add_command(label="Delete "   , command=self.delete_single_target_image)    
+
+        self.context_menu_target.add_command(label=_("Print"), command=self.print_image_under_menu)
 
         # initialize the event handler which we use for communication between windows (include / exclude) if not exist
         if not Globals.eventManager:
@@ -897,6 +924,8 @@ class Diatisch:
         Globals.eventManager.bind("CameraChangedEvent", self.handle_camera_changed)
         # if  fsimage closes
         Globals.eventManager.bind("Closing", self.on_closing)        
+        # button (Copy / Delete) of an FSImage window
+        Globals.eventManager.bind("FSActionEvent", self.on_fsimage_action)
         
         self.update_combobox_camera()
 
@@ -906,42 +935,42 @@ class Diatisch:
 
         # The file menu
         self.filemenu = tk.Menu(self.menubar, tearoff=0)
-        self.filemenu.add_command(label="New Indir", command=self.new_indir)
-        self.filemenu.add_command(label="New Outdir", command=self.new_outdir)
-        self.filemenu.add_command(label="Open", command=self.load_images)
-        self.filemenu.add_command(label="Close", command=self.close_indir)
+        self.filemenu.add_command(label=_("New Indir"), command=self.new_indir)
+        self.filemenu.add_command(label=_("New Outdir"), command=self.new_outdir)
+        self.filemenu.add_command(label=_("Open"), command=self.load_images)
+        self.filemenu.add_command(label=_("Close"), command=self.close_indir)
         # printing, same as in Dateimeister_support
         self.filemenu.add_separator()
         self.filemenu.add_command(label=MENU_LABEL_CHOOSE_PRINTER, command=self.choose_printer)
         self.filemenu.add_command(label=MENU_LABEL_PRINT, command=self.print_selected, state=DISABLED)
         self.filemenu.add_separator()
-        self.filemenu.add_command(label="Exit", command=self.root.quit)
-        self.menubar.add_cascade(label="File", menu=self.filemenu)
+        self.filemenu.add_command(label=_("Exit"), command=self.root.quit)
+        self.menubar.add_cascade(label=_("File"), menu=self.filemenu)
         self.recentmenu_file = tk.Menu(self.menubar, tearoff=0)
-        self.filemenu.add_cascade(label="Open Recent", menu=self.recentmenu_file)
+        self.filemenu.add_cascade(label=_("Open Recent"), menu=self.recentmenu_file)
 
         # The config Menu
         self.configmenu = tk.Menu(self.menubar, tearoff=0)
-        self.configmenu.add_command(label="New", command=self.donothing)
-        self.configmenu.add_command(label="Open config", command=self.open_config)
-        self.configmenu.add_command(label="Open and apply config", command=self.open_apply_config)
-        self.configmenu.add_command(label="Save config", command=self.save_config)
-        self.configmenu.add_command(label="Save config as...", command=self.saveas_config)
-        self.configmenu.add_command(label="Apply config", command=self.apply_config)
-        self.menubar.add_cascade(label="Config", menu=self.configmenu)
+        self.configmenu.add_command(label=_("New"), command=self.donothing)
+        self.configmenu.add_command(label=_("Open config"), command=self.open_config)
+        self.configmenu.add_command(label=_("Open and apply config"), command=self.open_apply_config)
+        self.configmenu.add_command(label=_("Save config"), command=self.save_config)
+        self.configmenu.add_command(label=_("Save config as..."), command=self.saveas_config)
+        self.configmenu.add_command(label=_("Apply config"), command=self.apply_config)
+        self.menubar.add_cascade(label=_("Config"), menu=self.configmenu)
         self.recentmenu_cfg = tk.Menu(self.menubar, tearoff=0)
-        self.configmenu.add_cascade(label="Open Recent", menu=self.recentmenu_cfg)
+        self.configmenu.add_cascade(label=_("Open Recent"), menu=self.recentmenu_cfg)
 
         # the tools menu
         self.toolsmenu = tk.Menu(self.menubar, tearoff=0)
-        self.toolsmenu.add_command(label="Edit Cameras...", command = self.cameras_edit)
-        self.menubar.add_cascade(label="Tools", menu=self.toolsmenu)
+        self.toolsmenu.add_command(label=_("Edit Cameras..."), command = self.cameras_edit)
+        self.menubar.add_cascade(label=_("Tools"), menu=self.toolsmenu)
 
         # the help menu
         self.helpmenu = tk.Menu(self.menubar, tearoff=0)
-        self.helpmenu.add_command(label="Help Index", command=self.donothing)
-        self.helpmenu.add_command(label="About...", command=self.donothing)
-        self.menubar.add_cascade(label="Help", menu=self.helpmenu)
+        self.helpmenu.add_command(label=_("Help Index"), command=self.donothing)
+        self.helpmenu.add_command(label=_("About..."), command=self.donothing)
+        self.menubar.add_cascade(label=_("Help"), menu=self.helpmenu)
 
         self.endis_menu_items()
         self.update_listbox_cfg()
@@ -1166,17 +1195,17 @@ class Diatisch:
         # detail window for source or target image. file = original filename (key in dict_file_FSImage_*)
         showfile = self.get_showfile(file)
         if canvas_type == "Source":
-            canvas, prefix, text = self.source_canvas, "Source: ", "Copy"
+            canvas, prefix, text = self.source_canvas, _("Source: "), _("Copy")
         else:
-            canvas, prefix, text = self.target_canvas, "Target: ", "Delete"
-        thumbnail = Thumbnail(img, file, None, canvas, self.debug, canvas_type, self.fs_close, self.fs_button,
+            canvas, prefix, text = self.target_canvas, _("Target: "), _("Delete")
+        thumbnail = Thumbnail(img, file, None, canvas, self.debug, canvas_type,
                               process_type = self.process_type_of(file), showfile = showfile)
         # read metadata once, so MyFSImage always has something to show
         try:
             thumbnail.set_metadata()
         except Exception as e:
             print(f"create_fsimage: set_metadata failed for {file}: {type(e).__name__}: {e}") if self.debug else True
-        return FS.MyFSImage(
+        fsimage = FS.MyFSImage(
             file = showfile,
             thumbnail = thumbnail,
             caller = self,
@@ -1185,8 +1214,10 @@ class Diatisch:
             str_exclude = text,
             str_included = "",
             str_excluded = "",
-            debug = self.debug
+            debug = self.debug,
+            action_event = "FSActionEvent" # the button (Copy / Delete) fires this event, see on_fsimage_action
         )
+        return fsimage
 
     def xupdate_combobox_camera(self):
        # update the camera combobox
@@ -1281,7 +1312,7 @@ class Diatisch:
         ptype = self.process_type_of(filename)
         printfile = filename
         if ptype == PROCESS_RAW:
-            busy = tools.BusyDialog(self.root, title="RAW wird für den Druck vorbereitet…")
+            busy = tools.BusyDialog(self.root, title=_("Preparing RAW for printing…"))
             try:
                 busy.update_progress(0, 1)          # Event-Loop einmal treiben
                 pil = None
@@ -1299,14 +1330,14 @@ class Diatisch:
                 else:
                     printfile = self._companion(filename)
                     if not printfile:
-                        tools.info_box(f"RAW konnte nicht geladen werden: {filename}", "fehler")
+                        tools.info_box(_("RAW could not be loaded: {file}").format(file = filename), "fehler")   # 2nd parameter = level, never translate
                         return
             finally:
                 busy.close()
         elif ptype == PROCESS_USE_JPEG:
             printfile = self._companion(filename)
             if not printfile:
-                tools.info_box(f"Kein Begleit-JPEG gefunden: {filename}", "fehler")
+                tools.info_box(_("No companion JPEG found: {file}").format(file = filename), "fehler")   # 2nd parameter = level, never translate
                 return
         Globals.eventManager.generate("PrintRequestEvent", PrintRequestEvent(printfile, self))
 
@@ -1350,7 +1381,7 @@ class Diatisch:
         self.platform = self.platform.upper()
         self.uncomment += " "
         if self.platform != "UNIX" and self.platform != "WINDOWS":
-            messagebox.showerror("INIT", "Platform must be Windows or Unix, not " + self.platform)
+            messagebox.showerror(_("INIT"), _("Platform must be Windows or Unix, not {platform}").format(platform = self.platform))
             exit()
         # temp dir for print previews (RAW -> PNG, PrintPreview)
         temp_subdir = getattr(Globals, "temp_files_subdir", None) or "daten/temp"
@@ -1361,24 +1392,10 @@ class Diatisch:
             print(f"cannot create temp dir {Globals.temp_files_path}: {e}")
         # end properties
 
-    def close_child_windows(self): #closes fs-images    
-        # cleanup
-        # delete all fsimage by close-call
-        for t in self.dict_file_FSImage_source:
-            u = self.dict_file_FSImage_source[t]
-            Globals.eventManager.generate(
-                "ClosingEvent",
-                ClosingEvent("", self) # file, self, see tools
-            )
-            
-        self.dict_file_FSImage_source = {}
-        for t in self.dict_file_FSImage_target:
-            u = self.dict_file_FSImage_target[t]
-            Globals.eventManager.generate(
-                "ClosingEvent",
-                ClosingEvent("", self) # file, self, see tools
-            )
-        self.dict_file_FSImage_target = {}
+    def close_child_windows(self): #closes fs-images
+        # cleanup: close all FSImage windows without historization
+        self._close_all_fsimages(self.dict_file_FSImage_source)
+        self._close_all_fsimages(self.dict_file_FSImage_target)
 
     def recent_config_cfg(self, item):
         # get and apply configfile from recent-menu
@@ -1397,7 +1414,7 @@ class Diatisch:
         # get and apply configfile from listbox
         selected_indices = self.listbox_cfg.curselection()
         if not selected_indices:
-            messagebox.showwarning("Warning", "Listbox cfg files: nothing selected", parent = self.Frame_cfg)
+            messagebox.showwarning(_("Warning"), _("Listbox cfg files: nothing selected"), parent = self.Frame_cfg)
         else:
             cfgfile = ",".join([self.listbox_cfg.get(i) for i in selected_indices]) # because listbox has single selection
             print("cfg file selected is: " + cfgfile) if self.debug else True
@@ -1414,7 +1431,7 @@ class Diatisch:
         
         
     def listbox_cfg_check_exist(self, event):
-        self.dirchk.check_on_select(self.listbox_cfg, "Configfile", title = "error", isfile = True)
+        self.dirchk.check_on_select(self.listbox_cfg, _("Configfile"), isfile = True)
 
     def _set_recent_state(self, menu, item, ok):
         """Recent-Menueeintrag fuer item (Label beginnt mit item + ' (usedate:') ent-/aktivieren."""
@@ -1552,7 +1569,7 @@ class Diatisch:
     def listbox_indir_double(self, event = None):
         selected_indices = self.listbox_indir.curselection()
         if not selected_indices:
-            messagebox.showwarning("Warning", "Listbox Indir: nothing selected", parent = self.Frame_indir)
+            messagebox.showwarning(_("Warning"), _("Listbox Indir: nothing selected"), parent = self.Frame_indir)
         else:
             indir = ",".join([self.listbox_indir.get(i) for i in selected_indices]) # because listbox has single selection
             print("indir selected is: " + indir) if self.debug else True
@@ -1560,10 +1577,10 @@ class Diatisch:
             self.load_images(self.indir)
         
     def listbox_indir_check_exist(self, event):
-        self.dirchk.check_on_select(self.listbox_indir, "Indir", parent = self.Frame_indir, title = "error")
+        self.dirchk.check_on_select(self.listbox_indir, _("Indir"), parent = self.Frame_indir)
 
     def listbox_outdir_check_exist(self, event):
-        self.dirchk.check_on_select(self.listbox_outdir, "Outdir", title = "error")
+        self.dirchk.check_on_select(self.listbox_outdir, _("Outdir"))
 
     def on_configure(self, event):
         x = event.widget
@@ -1639,7 +1656,7 @@ class Diatisch:
                 skip_top = getattr(Globals, "skip_dirs_top", None)
                 skip_any = getattr(Globals, "skip_dirs_any", None)
                 # count files first - do it inside a BusyDialog so the user sees something is going on
-                busy = tools.BusyDialog(self.root, text="Dateien werden gezählt…")
+                busy = tools.BusyDialog(self.root, text=_("Counting files…"))
                 try:
                     if recursive == "j":
                         files_total = DG.count_files(directory, skip_top, skip_any) # same exclusions as the scan
@@ -1651,9 +1668,9 @@ class Diatisch:
                 dict_source_target = {}
                 dict_source_jpeg   = {}
                 for dateityp, endung in self.dict_cameras.items():
-                    busy = tools.BusyDialog(self.root, text=f"{dateityp}: Dateien werden geladen…")
+                    busy = tools.BusyDialog(self.root, text=_("{filetype}: loading files…").format(filetype = dateityp))
                     try:
-                        st, st_jpeg, st_tooold, relpath = \
+                        st, st_jpeg, st_tooold, relpath, sc = \
                           DG.dateimeister(dateityp, endung, directory, "", "n", recursive, False, "", None, 0, busy, files_total, skip_top, skip_any, self.debug)
                         dict_source_target.update(st)
                         dict_source_jpeg.update(st_jpeg)
@@ -1681,7 +1698,7 @@ class Diatisch:
                 files_by_type.setdefault(t, []).append(filename)
 
             for dateityp, files_of_type in files_by_type.items():
-                busy = tools.BusyDialog(self.root, text=f"{dateityp}: Vorschaubilder werden erzeugt…")
+                busy = tools.BusyDialog(self.root, text=_("{filetype}: creating thumbnails…").format(filetype = dateityp))
                 try:
                     total = len(files_of_type)
                     for idx, filename in enumerate(files_of_type, start=1):
@@ -1705,7 +1722,7 @@ class Diatisch:
                     break
 
             # --- source canvas, with BusyDialog ---
-            busy = tools.BusyDialog(self.root, text="Source-Canvas wird aufgebaut…")
+            busy = tools.BusyDialog(self.root, text=_("Building source canvas…"))
             try:
                 self.dict_source_images = self.display_image_objects(
                     self.list_source_images, self.source_canvas, self.Label_source_ctr, busy=busy)
@@ -1726,7 +1743,7 @@ class Diatisch:
                     files_target_by_type.setdefault(t, []).append(filename)
 
                 for dateityp, files_of_type in files_target_by_type.items():
-                    busy = tools.BusyDialog(self.root, text=f"{dateityp}: Target-Vorschaubilder werden erzeugt…")
+                    busy = tools.BusyDialog(self.root, text=_("{filetype}: creating target thumbnails…").format(filetype = dateityp))
                     try:
                         total = len(files_of_type)
                         for idx, filename in enumerate(files_of_type, start=1):
@@ -1750,7 +1767,7 @@ class Diatisch:
                         break
 
                 if self.list_target_images:
-                    busy = tools.BusyDialog(self.root, text="Target-Canvas wird aufgebaut…")
+                    busy = tools.BusyDialog(self.root, text=_("Building target canvas…"))
                     try:
                         self.dict_target_images = self.display_image_objects(
                             self.list_target_images, self.target_canvas, self.Label_target_ctr, busy=busy)
@@ -1775,14 +1792,14 @@ class Diatisch:
             self.update_listbox_indir()
             display_dir = directory
         if missing:
-            messagebox.showwarning("Load", "{:d} file(s) not found and skipped:\n{:s}".format(len(missing), "\n".join(missing[:10])), parent = self.root)
+            messagebox.showwarning(_("Load"), _("{n} file(s) not found and skipped:\n{files}").format(n = len(missing), files = "\n".join(missing[:10])), parent = self.root)
         # sort images according to radiobuttons
-        busy = tools.BusyDialog(self.root, text="Sortierung wird angewendet…")
+        busy = tools.BusyDialog(self.root, text=_("Applying sort order…"))
         try:
             self.rb_sort(busy=busy)
         finally:
             busy.close()
-        self.historize_process("load directory {:s}".format(display_dir))
+        self.historize_process(_("load directory {directory}").format(directory = display_dir))
         self.root.lift()
 
     def close_indir(self):
@@ -1799,7 +1816,7 @@ class Diatisch:
         Diatisch.idx_akt = Diatisch.idx_high
         Diatisch.dict_filename_images[Diatisch.idx_akt] = {}
         #self.UR.reset()
-        self.historize_process("close directory {:s}".format(self.indir))
+        self.historize_process(_("close directory {directory}").format(directory = self.indir))
 
     def item_missing(self, t):
         """True, wenn Verzeichnis/Datei t nicht existiert. Ergebnis der Hintergrundpruefung aus dem Cache,
@@ -1858,7 +1875,7 @@ class Diatisch:
     def show_context_menu_source(self, event):
         # event has to be stored because some functions require x, y
         self.event_source = event
-        text = "no image available"
+        text = _("no image available")
         # falls wir keine anzeigbare Datei haben, müssen wir show-Item disablen
         canvas_x = self.source_canvas.canvasx(event.x)
         canvas_y = self.source_canvas.canvasy(event.y)
@@ -1866,9 +1883,9 @@ class Diatisch:
             image_id = closest[0]
             img      = self.dict_source_images[image_id]
             text     = img.get_filename()
-            self.context_menu_source.entryconfig(0, label = "Show " + text)
-            self.context_menu_source.entryconfig(2, label = "Copy " + text)
-            self.context_menu_source.entryconfig(3, label = "Print " + text)
+            self.context_menu_source.entryconfig(0, label = _("Show {file}").format(file = text))
+            self.context_menu_source.entryconfig(2, label = _("Copy {file}").format(file = text))
+            self.context_menu_source.entryconfig(3, label = _("Print {file}").format(file = text))
             self.image_to_print = img
             self.single_image_to_copy = img # will be set to None in update_target_canvas after copying
             selected = False
@@ -1885,7 +1902,7 @@ class Diatisch:
     def show_context_menu_target(self, event):
         # event has to be stored because some functions require x, y
         self.event_target = event
-        text = "no image available"
+        text = _("no image available")
         # falls wir keine anzeigbare Datei haben, müssen wir show-Item disablen
         canvas_x = self.target_canvas.canvasx(event.x)
         canvas_y = self.target_canvas.canvasy(event.y)
@@ -1893,9 +1910,9 @@ class Diatisch:
             image_id = closest[0]
             img      = self.dict_target_images[image_id]
             text     = img.get_filename()
-            self.context_menu_target.entryconfig(0, label = "Show " + text)
-            self.context_menu_target.entryconfig(2, label = "Delete " + text)
-            self.context_menu_target.entryconfig(3, label = "Print " + text)
+            self.context_menu_target.entryconfig(0, label = _("Show {file}").format(file = text))
+            self.context_menu_target.entryconfig(2, label = _("Delete {file}").format(file = text))
+            self.context_menu_target.entryconfig(3, label = _("Print {file}").format(file = text))
             self.image_to_print = img
             self.single_image_to_delete = img # will be set to None in delete_target_canvas after delete
             selected = False
@@ -1919,12 +1936,12 @@ class Diatisch:
         else:
             return
         # Tooltip
-        text = "no image available"
+        text = _("no image available")
         if (closest := self.source_canvas.find_closest(self.source_canvas.canvasx(event.x), self.source_canvas.canvasy(event.y))):
             image_id = closest[0]
             if image_id in self.dict_source_images:
                 img      = self.dict_source_images[image_id]
-                text = "{:s}\n type {:s}, created {:s} size {:.3f}".format(img.getFile(), img.imgtype or "?", img.get_filectime(), img.get_filesize())
+                text = _("{file}\n type {type}, created {created} size {size:.3f}").format(file = img.getFile(), type = img.imgtype or "?", created = img.get_filectime(), size = img.get_filesize())
                 if text != self.tooltiptext_st:
                     self.st.update(text)
                     self.tooltiptext_st = text
@@ -1939,12 +1956,12 @@ class Diatisch:
         else:
             return
         # Tooltip
-        text = "no image available"
+        text = _("no image available")
         if (closest := self.target_canvas.find_closest(self.target_canvas.canvasx(event.x), self.target_canvas.canvasy(event.y))):
             image_id = closest[0]
             if image_id in self.dict_target_images:
                 img      = self.dict_target_images[image_id]
-                text = "{:s}\n type {:s}, created {:s} size {:.3f}".format(img.getFile(), img.imgtype or "?", img.get_filectime(), img.get_filesize())
+                text = _("{file}\n type {type}, created {created} size {size:.3f}").format(file = img.getFile(), type = img.imgtype or "?", created = img.get_filectime(), size = img.get_filesize())
                 if text != self.tooltiptext_tt:
                     self.tt.update(text)
                     self.tooltiptext_tt = text
@@ -1959,7 +1976,7 @@ class Diatisch:
         else:
             return
         # Tooltip
-        text = "no item available"
+        text = _("no item available")
         index = self.listbox_indir.nearest(event.y)
         text = self.listbox_indir.get(index)
         if text != self.tooltiptext_lb_indir:
@@ -1976,7 +1993,7 @@ class Diatisch:
         else:
             return
         # Tooltip
-        text = "no item available"
+        text = _("no item available")
         index = self.listbox_cfg.nearest(event.y)
         text = self.listbox_cfg.get(index)
         if text != self.tooltiptext_lb_cfg:
@@ -1993,7 +2010,7 @@ class Diatisch:
         else:
             return
         # Tooltip
-        text = "no item available"
+        text = _("no item available")
         index = self.listbox_outdir.nearest(event.y)
         text = self.listbox_outdir.get(index)
         if text != self.tooltiptext_lb_outdir:
@@ -2022,7 +2039,7 @@ class Diatisch:
             else:
                 fs_image = self.create_fsimage("Source", img, file)
                 self.dict_file_FSImage_source[file] = fs_image
-                self.historize_process("show source FSImage {:s}".format(file))
+                self.historize_process(_("show source FSImage {file}").format(file = file))
 
     def canvas_focus_target(self, event):
         print("Return on target vanvas") if self.debug else True
@@ -2046,7 +2063,7 @@ class Diatisch:
             else:
                 fs_image = self.create_fsimage("Target", img, file)
                 self.dict_file_FSImage_target[file] = fs_image
-                self.historize_process("show target FSImage {:s}".format(file))
+                self.historize_process(_("show target FSImage {file}").format(file = file))
 
     def start_drag(self, event):
         # as we have a transaction of 2 steps (press / release) we have to keep the change attributes as member variables
@@ -2299,10 +2316,10 @@ class Diatisch:
         if self.file_at_dragposition:
             targetfile = self.file_at_dragposition
         else:
-            targetfile = "no target selected"
+            targetfile = _("no target selected")
         changed = self.update_target_canvas(None, self.dict_source_images, target_rect, pt.COPY_SELECTED)
         if changed:
-            self.historize_process("copy selected source images next to {:s}".format(targetfile))        
+            self.historize_process(_("copy selected source images next to {file}").format(file = targetfile))        
     def copy_selected_source_images_head(self): # copy selected images from source to head of target
         # find last selected target image
         self.drag_started_in = "source" # must be set for the following functions
@@ -2312,7 +2329,7 @@ class Diatisch:
         target_rect = []
         changed = self.update_target_canvas(None, self.dict_source_images, target_rect, pt.COPY_SELECTED_HEAD)
         if changed or c: # if selection or canvas changed
-            self.historize_process("copy selected source images HEAD")        
+            self.historize_process(_("copy selected source images HEAD"))        
     def copy_selected_source_images_tail(self): # copy selected images from source to tail of target
         # find last selected target image
         self.drag_started_in = "source" # must be set for the following functions
@@ -2322,7 +2339,7 @@ class Diatisch:
         target_rect = []
         changed = self.update_target_canvas(None, self.dict_source_images, target_rect, pt.COPY_SELECTED_TAIL)
         if changed or c: # if selection or canvas changed
-            self.historize_process("copy selected source images TAIL")        
+            self.historize_process(_("copy selected source images TAIL"))        
     def copy_single_source_image(self): # copy image under context menuitem select... from source to target
         # find last selected target image
         self.drag_started_in = "source" # must be set for the following functions
@@ -2332,62 +2349,58 @@ class Diatisch:
         if self.single_image_to_copy:
             sourcefile = self.single_image_to_copy.get_filename()
         else:
-            sourcefile = "no source selected"
+            sourcefile = _("no source selected")
         if self.file_at_dragposition:
             targetfile = self.file_at_dragposition
         else:
-            targetfile = "no target selected"
+            targetfile = _("no target selected")
         #print("sourcefile: " + sourcefile + " targetfile: " + targetfile)
         changed = self.update_target_canvas(None, self.dict_source_images, target_rect, pt.COPY_SINGLE)
         if changed:
-            self.historize_process("copy selected source image {:s} next to {:s}".format(sourcefile, targetfile))        
+            self.historize_process(_("copy selected source image {source} next to {target}").format(source = sourcefile, target = targetfile))        
     def delete_selected_target_images(self): # delete selected images from target
         self.delete_target_canvas(self.dict_target_images, pt.DELETE_SELECTED)
-        self.historize_process("delete selected target images")        
+        self.historize_process(_("delete selected target images"))        
     def delete_single_target_image(self): # delete image under context menuitem delete... from target
         temp_filename = self.single_image_to_delete.get_filename() # because  the following delete sets filename to None
         self.delete_target_canvas(self.dict_target_images, pt.DELETE_SINGLE)
-        self.historize_process("delete target image {:s}".format(temp_filename))        
+        self.historize_process(_("delete target image {file}").format(file = temp_filename))        
 
-    def fs_button(self, canvas_type, thumbnail, state, image):
-        # this function is called if FSImage Exclude Button is pressed.
-        # find out whether thumbnail belongs to source or target
-        filename = image.get_filename()
-        print("Diatisch.fs_button, type is {:s} state = {:d}, imagefile is {:s}".format(canvas_type, state, filename)) if self.debug else True
-        if canvas_type == "Source": # copy Image and close
+    def _fsimage_type(self, fsimage): # returns "Source" or "Target" for one of our FSImage windows, otherwise None
+        if any(v is fsimage for v in self.dict_file_FSImage_source.values()):
+            return "Source"
+        if any(v is fsimage for v in self.dict_file_FSImage_target.values()):
+            return "Target"
+        return None
+
+    def _close_fsimage(self, fsimage): # close ONE FSImage window without historization
+        # remove the entry first: on_closing then finds nothing and does not historize. The caller
+        # historizes the whole action (copy, delete, undo / redo) itself.
+        for dd in (self.dict_file_FSImage_source, self.dict_file_FSImage_target):
+            for k in [k for k, v in dd.items() if v is fsimage]:
+                del dd[k]
+        fsimage.close_handler()
+
+    def _close_all_fsimages(self, dict_fsimages): # close all FSImage windows of one dict without historization
+        for fsimage in list(dict_fsimages.values()): # iterate over a copy: the dict changes while we close
+            self._close_fsimage(fsimage)
+
+    def on_fsimage_action(self, event): # event handler: Copy (source) / Delete (target) button of an FSImage window
+        fsimage = event.obj
+        canvas_type = self._fsimage_type(fsimage)
+        if canvas_type is None: # not our window (Dateimeister and Diatisch share the event manager)
+            return
+        image = fsimage.thumbnail.image
+        print(f"Diatisch.on_fsimage_action, type is {canvas_type}, imagefile is {image.get_filename()}") if self.debug else True
+        # close the window first, so the history entry of the action already shows the closed window
+        self._close_fsimage(fsimage)
+        if canvas_type == "Source": # copy image
             self.single_image_to_copy = image
             self.copy_single_source_image()
-            if filename in self.dict_file_FSImage_source:
-                Globals.eventManager.generate(
-                    "ClosingEvent",
-                    ClosingEvent("", self) # file, self, see tools
-                )
-                self.dict_file_FSImage_source.pop(filename)
-        elif canvas_type == "Target": # delete Image and close
+        else: # delete image
             self.single_image_to_delete = image
             self.delete_single_target_image()
-            if filename in self.dict_file_FSImage_target:
-                Globals.eventManager.generate(
-                    "ClosingEvent",
-                    ClosingEvent("", self) # file, self, see tools
-                )
-                self.dict_file_FSImage_target.pop(filename)
 
-    def fs_close(self, canvas_type, thumbnail, state, image):
-        # this function is called if FSImage Exclude Button is pressed.
-        # find out whether thumbnail belongs to source or target
-        filename = image.get_filename()
-        message = "Diatisch.fs_close, type is {:s} state = {:d}, imagefile is {:s}".format(canvas_type, state, filename)
-        print(message) if self.debug else True
-        self.historize_process(message)
-        #if state == FS.EXCLUDE:
-        if 0 == 1:
-            if messagebox.askyesnocancel("Delete", "Delete image {:s}?".format(filename)) == True:
-                print("delete") if self.debug else True
-                self.single_image_to_delete = image
-                self.delete_single_target_image()
-            else:
-                print("don't delete") if self.debug else True
     def find_last_selected_target_image(self, list_images): # helper function for finding last selected target (as insert point for copy)
         # find last selected target image
         ii = 0
@@ -2664,12 +2677,8 @@ class Diatisch:
         print(str(list_FSImages_to_delete)) if self.debug else True
         for filename in list_FSImages_to_delete:
             if filename in self.dict_file_FSImage_target:
-                self.dict_file_FSImage_target[filename].thumbnail.fs_close = None # otherwise fs_close would historize close for each FSImage, which is only necessary if user closes the window 
-                Globals.eventManager.generate(
-                    "ClosingEvent",
-                    ClosingEvent("", self) # file, self, see tools
-                )
-                self.dict_file_FSImage_target.pop(filename)
+                # no history entry of its own, the delete is historized by the caller
+                self._close_fsimage(self.dict_file_FSImage_target[filename])
         
         # reset to none
         self.single_image_to_delete = None
@@ -2727,7 +2736,7 @@ class Diatisch:
         print("select_all_source_images Pressed") if self.debug else True
         changed = self.select_all(self.list_source_images, self.source_canvas)
         if changed:
-            self.historize_process("select all source images")
+            self.historize_process(_("select all source images"))
 
     def delete_selected(self):
         #print("Delete Selected Pressed") if self.debug else True
@@ -2854,17 +2863,23 @@ class Diatisch:
     # ----------------------------------------------------------------------
     def on_closing(self, event): #if a FS exists in dict_file_FSImage_* delete entry
         # the FSImage may show another file than the key (companion JPEG), so we look for the object
-        for d in (self.dict_file_FSImage_source, self.dict_file_FSImage_target):
-            for k in [k for k, v in d.items() if v is event.obj]: # has been created by us, not by someone else
-                print(f"FSImage for {event.filename} has been closed")
-                del d[k]
+        removed = False
+        for dd in (self.dict_file_FSImage_source, self.dict_file_FSImage_target):
+            for k in [k for k, v in dd.items() if v is event.obj]: # has been created by us, not by someone else
+                print(f"FSImage for {event.filename} has been closed") if self.debug else True
+                del dd[k]
+                removed = True
+        # We only find an entry here if the USER closed the window. Closing by us (copy, delete, undo / redo,
+        # close_child_windows) removes the entry before and historizes by itself.
+        if removed:
+            self.historize_process(_("close FSImage {file}").format(file = event.filename))
 
     # Undo /Redo functions
     def process_undo(self, event):
         print("ctrl_z pressed.") if self.debug else True
         rc, p_now, p_before = self.UR.process_undo()
         if not rc: # undo was not possible
-            messagebox.showinfo("UNDO", "no further processes which can be undone", parent = self.root)
+            messagebox.showinfo(_("UNDO"), _("no further processes which can be undone"), parent = self.root)
         else:
             self.apply_process_id(p_now, p_before)
             self.endis_buttons()
@@ -2876,7 +2891,7 @@ class Diatisch:
         print("ctrl_y pressed.") if self.debug else True
         rc, p_now, p_before = self.UR.process_redo()
         if not rc:
-            messagebox.showinfo("REDO", "no further processes which can be redone", parent = self.root)
+            messagebox.showinfo(_("REDO"), _("no further processes which can be redone"), parent = self.root)
         else:
             self.apply_process_id(p_now, p_before)
             self.endis_buttons()
@@ -2961,15 +2976,7 @@ class Diatisch:
         if h.str_hashsum_file_thumbnail_source != self.dict_processid_histobj[processid_predecessor].str_hashsum_file_thumbnail_source: # rebuild FSImages Source
             print("restore FSImages") if self.debug else True
             # delete all FSImages currently open
-            for i in self.dict_file_FSImage_source:
-                fsimage = self.dict_file_FSImage_source[i]
-                fsimage.thumbnail.fs_close = None # otherwise fs_close would historize close for each FSImage, which is only necessary if user closes the window 
-                # 20261112 generate closing event, FS-Childs will close themselves
-                Globals.eventManager.generate(
-                    "Closing",
-                    ClosingEvent("", self) # file, self, see tools
-                )
-            self.dict_file_FSImage_source = {}
+            self._close_all_fsimages(self.dict_file_FSImage_source)
             # create FSImage and insert into dict
             for i in h.dict_file_thumbnail_source:
                 img = h.dict_file_thumbnail_source[i].image
@@ -2978,15 +2985,7 @@ class Diatisch:
         if h.str_hashsum_file_thumbnail_target != self.dict_processid_histobj[processid_predecessor].str_hashsum_file_thumbnail_target: # rebuild FSImages target
             print("restore FSImages") if self.debug else True
             # delete all FSImages currently open
-            for i in self.dict_file_FSImage_target:
-                fsimage = self.dict_file_FSImage_target[i]
-                fsimage.thumbnail.fs_close = None # otherwise fs_close would historize close for each FSImage, which is only necessary if user closes the window 
-                # 20261112 generate closing event, FS-Childs will close themselves
-                Globals.eventManager.generate(
-                    "Closing",
-                    ClosingEvent("", self) # file, self, see tools
-                )
-            self.dict_file_FSImage_target = {}
+            self._close_all_fsimages(self.dict_file_FSImage_target)
             # create FSImage and insert into dict
             for i in h.dict_file_thumbnail_target:
                 img = h.dict_file_thumbnail_target[i].image
@@ -3023,12 +3022,12 @@ class Diatisch:
         #FSImages
         for i in self.dict_file_FSImage_source: # save copy
             img = self.dict_file_FSImage_source[i].thumbnail.image
-            thumbnail = Thumbnail(img, i, None, self.source_canvas, self.debug, "Source", self.fs_close, self.fs_button)
+            thumbnail = Thumbnail(img, i, None, self.source_canvas, self.debug, "Source")
             h.dict_file_thumbnail_source[i] = thumbnail
             hashsum_file_FSImage_source.update(i.encode(encoding = 'UTF-8', errors = 'strict'))
         for i in self.dict_file_FSImage_target: # save copy
             img = self.dict_file_FSImage_target[i].thumbnail.image
-            thumbnail = Thumbnail(img, i, None, self.target_canvas, self.debug, "Target", self.fs_close, self.fs_button)
+            thumbnail = Thumbnail(img, i, None, self.target_canvas, self.debug, "Target")
             h.dict_file_thumbnail_target[i] = thumbnail
             hashsum_file_FSImage_target.update(i.encode(encoding = 'UTF-8', errors = 'strict'))
         
@@ -3078,6 +3077,7 @@ class Diatisch:
         Globals.eventManager.unbind("PrintRequestEvent", self.handle_print_request)
         Globals.eventManager.unbind("CameraChangedEvent", self.handle_camera_changed)
         Globals.eventManager.unbind("Closing", self.on_closing)        
+        Globals.eventManager.unbind("FSActionEvent", self.on_fsimage_action)
 
         self.close_child_windows()
         self.root.destroy()
@@ -3088,7 +3088,7 @@ class Diatisch:
         # get config_files for source / target images
         
         endung = 'xml'
-        self.config_file = fd.askopenfilename(initialdir = os.path.join(self.datadir, self.config_files_subdir), filetypes=[("config files", endung)])
+        self.config_file = fd.askopenfilename(initialdir = os.path.join(self.datadir, self.config_files_subdir), filetypes = [(_("config files"), endung)])
         self.configmenu.entryconfig(CFG_SAVE_CONFIG, state=NORMAL)
         self.root.title(self.title + ' ' + self.config_file)
         self.configmenu.entryconfig(CFG_SAVE_CONFIG_AS, state=NORMAL)
@@ -3097,7 +3097,7 @@ class Diatisch:
         # get config_files for source / target images
         
         endung = 'xml'
-        self.config_file = fd.askopenfilename(initialdir = os.path.join(self.datadir, self.config_files_subdir), filetypes=[("config files", endung)])
+        self.config_file = fd.askopenfilename(initialdir = os.path.join(self.datadir, self.config_files_subdir), filetypes = [(_("config files"), endung)])
         self.configmenu.entryconfig(CFG_SAVE_CONFIG, state=NORMAL)
         self.root.title(self.title + ' ' + self.config_file)
         self.configmenu.entryconfig(CFG_SAVE_CONFIG_AS, state=NORMAL)
@@ -3113,7 +3113,7 @@ class Diatisch:
 
     def saveas_config(self): # Config-xml unter neuem Namen sichern
         endung = 'xml'
-        self.config_file = fd.asksaveasfilename(initialdir = os.path.join(self.datadir, self.config_files_subdir), filetypes=[("config files", endung)])
+        self.config_file = fd.asksaveasfilename(initialdir = os.path.join(self.datadir, self.config_files_subdir), filetypes = [(_("config files"), endung)])
         if (len(self.config_file) > 0):
             match = re.search(rf".*?{endung}$", self.config_file)
             if match:
@@ -3186,7 +3186,7 @@ class Diatisch:
         # get dir from dir dialog, insert in xml, update listbox-indirs
         directory = fd.askdirectory()
         if not directory: # something went wrong
-            messagebox.showerror("Open", "unable to open: " + directory, parent = self.root)
+            messagebox.showerror(_("Open"), _("unable to open: {directory}").format(directory = directory), parent = self.root)
             return False
 
         ts = strftime("%Y%m%d-%H:%M:%S", time.localtime())
@@ -3201,7 +3201,7 @@ class Diatisch:
         # get dir from dir dialog, insert in xml, update listbox-outdirs
         directory = fd.askdirectory()
         if not directory: # something went wrong
-            messagebox.showerror("Open", "unable to open: " + directory, parent = self.root)
+            messagebox.showerror(_("Open"), _("unable to open: {directory}").format(directory = directory), parent = self.root)
             return False
 
         ts = strftime("%Y%m%d-%H:%M:%S", time.localtime())
@@ -3239,7 +3239,7 @@ class Diatisch:
         # get outdir from listbox
         selected_indices = self.listbox_outdir.curselection()
         if not selected_indices:
-            messagebox.showwarning("Warning", "Listbox Outdir: nothing selected", parent = self.Frame_outdir)
+            messagebox.showwarning(_("Warning"), _("Listbox Outdir: nothing selected"), parent = self.Frame_outdir)
         else:
             outdir = ",".join([self.listbox_outdir.get(i) for i in selected_indices]) # because listbox has single selection
             print("outdir selected is: " + outdir) if self.debug else True
