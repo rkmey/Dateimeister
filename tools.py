@@ -245,7 +245,7 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
     elif p_orientation.upper() == "VERTICAL":
         orientation = p_orientation.upper()
     else:
-        raise ValueError("{:s}.{:s}: {:s} {:s} ({!r})".format(__name__, inspect.currentframe().f_code.co_name, "wrong orientation", p_orientation,
+        raise ValueError("{:s}.{:s}: {:s} {!r} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, "wrong orientation", p_orientation,
           "represents a hidden bug, do not catch this"))
 
     for i in dict_widgets:
@@ -267,11 +267,11 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
         # we have to find out if this widget is a radiobutton. if yes we need two special parameters: the variable associated with the group and the resp. value
         if dict_widgets[i]["WIDGET"] is tk.Radiobutton:
             if "RB_VAR" not in dict_widgets[i] or dict_widgets[i]["RB_VAR"] == "":
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "parameter not specified for radio button", "RB_VAR",
                   "represents a hidden bug, do not catch this"))
             if "RB_VALUE" not in dict_widgets[i] or dict_widgets[i]["RB_VALUE"] == "":
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "parameter not specified for radio button", "RB_VALUE",
                   "represents a hidden bug, do not catch this"))
             b.config(variable=dict_widgets[i]["RB_VAR"])
@@ -279,15 +279,15 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
         # we have to find out if this widget is a checkbutton. if yes we need three special parameters: the variable associated with the widget, the type (e.g IntVar and the value)
         if dict_widgets[i]["WIDGET"] is tk.Checkbutton:
             if "RB_VAR" not in dict_widgets[i] or dict_widgets[i]["RB_VAR"] == "":
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "parameter not specified for check button", "RB_VAR",
                   "represents a hidden bug, do not catch this"))
             if "RB_TYPE" not in dict_widgets[i] or dict_widgets[i]["RB_TYPE"] == "":
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "parameter not specified for check button", "RB_TYPE",
                   "represents a hidden bug, do not catch this"))
             if "RB_VALUE" not in dict_widgets[i] or dict_widgets[i]["RB_VALUE"] == "":
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "parameter not specified for check button", "RB_VALUE",
                   "represents a hidden bug, do not catch this"))
             b.config(variable=dict_widgets[i]["RB_VAR"], anchor = "w")
@@ -306,7 +306,7 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
         if "TITLE" in dict_widgets[i] and dict_widgets[i]["TITLE"] is not None:
             result = parse_title(dict_widgets[i]["TITLE"])
             if result is None:
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {!r} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "wrong expression", dict_widgets[i]["TITLE"],
                   "represents a hidden bug, do not catch this"))
             else:
@@ -333,7 +333,7 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
             elif dict_widgets[i]["ANCHOR"] == "CENTER":
                 dist = (1 - relh) / 2
             else:
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {!r} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "wrong ANCHOR", dict_widgets[i]["ANCHOR"],
                   "represents a hidden bug, do not catch this"))
             if title_yn == 'y': # create Label and correct some values
@@ -366,7 +366,7 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
             elif dict_widgets[i]["ANCHOR"] == "CENTER":
                 dist = (1 - relw) / 2
             else:
-                raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+                raise ValueError("{:s}.{:s}: line {!r} {:s} {!r} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
                   i, "wrong ANCHOR", dict_widgets[i]["ANCHOR"],
                   "represents a hidden bug, do not catch this"))
             if title_yn == 'y': # create Label and correct some values
@@ -396,7 +396,7 @@ def create_widgets_from_dict(dict_widgets, parent, p_orientation, font, bgcolor)
         if "VAR" in dict_widgets[i] and dict_widgets[i]["VAR"] is not None: 
             setattr(caller, dict_widgets[i]["VAR"], b)
         else: #VAR must be given
-            raise ValueError("{:s}.{:s}: line {:s} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
+            raise ValueError("{:s}.{:s}: line {!r} {:s} {:s} ({:s})".format(__name__, inspect.currentframe().f_code.co_name, 
               i, "parameter not specified", "VAR",
               "represents a hidden bug, do not catch this"))
         if "TT" in dict_widgets[i] and dict_widgets[i]["TT"] is not None: # we need a variable for the tooltip
