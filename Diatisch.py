@@ -1217,6 +1217,7 @@ class Diatisch:
             debug = self.debug,
             action_event = "FSActionEvent" # the button (Copy / Delete) fires this event, see on_fsimage_action
         )
+        fsimage.root.lift()
         return fsimage
 
     def xupdate_combobox_camera(self):
