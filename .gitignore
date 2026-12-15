@@ -14,3 +14,6 @@ Dateimeister.pyproj.user
 "Requirement new Videoplayer on Scroll.docx"
 "Requirement Print Preview.docx"
 .vscode/
+.aider*
+.aider.tags.cache.v4/
+aider
