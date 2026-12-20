@@ -2993,8 +2993,74 @@ class Diatisch:
                 fs_image = self.create_fsimage("Target", img, i)
                 self.dict_file_FSImage_target[i] = fs_image
                         
-        
+    """ we find out if something has changed to avoid unnecessary historization
+    compare the current state with the the state stored in last histobj
+    if source selection changed return True
+    else if target selection changed return True
+    else if source images changed return True
+    else if target images changed return True
+    else if source FSImages displayed changed return True
+    else if target FSImages displayed changed return True
+    else return False """
+    def _changed (self, process_id: int) -> bool:
+        h = self.dict_processid_histobj.get(process_id, {})
+        # empty dict at startup return True, we want to save the initial state
+        if not h:
+            return True
+            
+        hashsum_source_filenames = hashlib.md5()
+        hashsum_target_filenames = hashlib.md5()
+        hashsum_source_selection = hashlib.md5()
+        hashsum_target_selection = hashlib.md5()
+        str_source_selection = ""
+        str_target_selection = ""        
+        # FSImages
+        hashsum_file_FSImage_source = hashlib.md5()
+        hashsum_file_FSImage_target = hashlib.md5()
+
+        # get a string representing the current select pattern source / target
+        for i in self.list_source_images:
+            str_source_selection += str(i.selected)
+        hashsum_source_selection.update(str_source_selection.encode(encoding = 'UTF-8', errors = 'strict'))
+        if hashsum_source_selection != h.str_hashsum_source_selection:
+            return True
+
+        for i in self.list_target_images:
+            str_target_selection += str(i.selected)
+        hashsum_target_selection.update(str_target_selection.encode(encoding = 'UTF-8', errors = 'strict'))
+        if hashsum_target_selection != h.str_hashsum_target_selection:
+            return True
+
+        # get a string representing the current files source / target
+        for i in self.list_source_images:
+            hashsum_source_filenames.update(i.filename.encode(encoding = 'UTF-8', errors = 'strict'))
+        if hashsum_source_filenames != h.str_hashsum_source_filenames:
+            return True
+
+        for i in self.list_target_images:
+            hashsum_target_filenames.update(i.filename.encode(encoding = 'UTF-8', errors = 'strict'))
+        if hashsum_target_filenames != h.str_hashsum_target_filenames:
+            return True
+
+        # get a string representing the current FSImages displayed source / target
+        for i in self.dict_file_FSImage_source:
+            hashsum_file_FSImage_source.update(i.encode(encoding = 'UTF-8', errors = 'strict'))
+        if hashsum_file_FSImage_source != h.hashsum_file_FSImage_source:
+            return True
+
+        for i in self.dict_file_FSImage_target:
+            hashsum_file_FSImage_target.update(i.encode(encoding = 'UTF-8', errors = 'strict'))
+        if hashsum_file_FSImage_target != h.hashsum_file_FSImage_target:
+            return True
+            
+        # nothing has changed
+        return False
+
     def historize_process(self, text = None):
+        # do nothing if nothing is changed
+        if not self._changed(self.UR.get_processid_akt()):
+            return
+            
         h = HistObj()
         # for quick compare if lists of two historized states is equal we need the checksums
         hashsum_source_filenames = hashlib.md5()
@@ -3269,7 +3335,7 @@ class Diatisch:
     def processlist_display(self, process_id, infotext):
         print("called by processlist window, action: {:s} processid selected is: {:d}, actual processid is: {:d}".format(infotext, process_id, self.UR.get_processid_akt())) if self.debug_p else True
         if process_id != self.processid_displayed:
-            self.apply_process_id(process_id, self.processid_displayed)
+            #self.apply_process_id(process_id, self.processid_displayed)
             self.processid_displayed = process_id
 
     def write_cmdfile(self, outdir):
