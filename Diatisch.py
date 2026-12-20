@@ -849,6 +849,9 @@ class Diatisch:
         self.button_exec.config(state = tk.DISABLED)
         self.root.bind('<Control-z>', lambda event: self.process_undo(event))
         self.root.bind('<Control-y>', lambda event: self.process_redo(event))
+        self.root.bind('<Control-c>', self.key_clipboard_copy)
+        self.root.bind('<Control-x>', self.key_clipboard_cut)
+        self.root.bind('<Control-v>', self.key_clipboard_paste)
 
 
         self.source_row, self.source_col = 0, 0
@@ -883,8 +886,9 @@ class Diatisch:
         self.tooltiptext_lb_outdir = ""
         self.tt_lb_outdir = TT.ToolTip(self.listbox_outdir, _("no item available"), delay=0, follow = True)
 
-        # temporary storage of dragged images while dragging
-        self.list_dragged_images = []
+        # internal clipboard for keyboard copy / cut / paste
+        self.clipboard = []
+        self.clipboard_mode = ""
 
         # dict and list of source / target images, to be historized
         self.dict_source_images = {} # ID -> MyImage
@@ -2307,6 +2311,54 @@ class Diatisch:
         return sret
 
     
+    # ------------------------------------------------------------------
+    # keyboard clipboard (Ctrl+C / Ctrl+X / Ctrl+V)
+    # ------------------------------------------------------------------
+    def _copy_myimage(self, img, canvas = None):
+        # independent copy of a MyImage; canvas defaults to the original one
+        newcopy = MyImage(img.get_filename(), img.get_mts(), canvas if canvas is not None else img.canvas, img.get_tag())
+        newcopy.selected = img.selected
+        return newcopy
+
+    def _clipboard_snapshot(self, images):
+        # copy the selected images into the clipboard, keeping the selection
+        # counter so their click order is preserved on paste
+        self.clipboard = []
+        for img in images:
+            if img.is_selected():
+                self.clipboard.append(self._copy_myimage(img))
+
+    def key_clipboard_copy(self, event = None):
+        # Ctrl+C: remember selected source images for pasting into target
+        self._clipboard_snapshot(self.dict_source_images.values())
+        if self.clipboard:
+            self.clipboard_mode = "copy"
+        return "break"
+
+    def key_clipboard_cut(self, event = None):
+        # Ctrl+X: remember selected target images and remove them (move)
+        self._clipboard_snapshot(self.dict_target_images.values())
+        if not self.clipboard:
+            return "break"
+        self.clipboard_mode = "move"
+        self.delete_target_canvas(self.dict_target_images, pt.DELETE_SELECTED)
+        self.historize_process(_("cut selected target images"))
+        return "break"
+
+    def key_clipboard_paste(self, event = None):
+        # Ctrl+V: insert clipboard after the last selected target image, else at the start
+        if not self.clipboard:
+            return "break"
+        anchor = self.find_last_selected_target_image(self.list_target_images)
+        self.file_at_dragposition = anchor
+        target_rect = self.get_root_coordinates_for_widget(self.target_canvas)
+        proctype = pt.COPY_SELECTED if anchor else pt.COPY_SELECTED_HEAD
+        dict_clip = {idx: img for idx, img in enumerate(self.clipboard)}
+        changed = self.update_target_canvas(None, dict_clip, target_rect, proctype)
+        if changed:
+            self.historize_process(_("paste copied images to target") if self.clipboard_mode == "copy" else _("paste moved images to target"))
+        return "break"
+
     # event handlers for context menus
     def copy_selected_source_images(self): # copy selected images from source to target
         # find last selected target image
@@ -2493,8 +2545,7 @@ class Diatisch:
                 img = dict_images[i]
                 if img.is_selected():
                     if img.get_filename() not in set_target_filenames: # skip if already exists
-                        newcopy = MyImage(img.get_filename(), img.get_mts(), self.target_canvas, img.get_tag()) # make a copy of the original source image because we need some independent attributes like selected 
-                        newcopy.selected = img.selected
+                        newcopy = self._copy_myimage(img, self.target_canvas)
                         t = newcopy
                         #print("new image", " orig: ", str(img), " copy: ", str(t), " selected: ", str(t.is_selected())) if self.debug else True
                         list_dragged_images.append(t)
@@ -2517,8 +2568,7 @@ class Diatisch:
                 return
             img = self.single_image_to_copy
             if img.get_filename() not in set_target_filenames: # skip if already exists
-                newcopy = MyImage(img.get_filename(), img.get_mts(), self.target_canvas, img.get_tag()) # make a copy of the original source image because we need some independent attributes like selected 
-                newcopy.selected = img.selected
+                newcopy = self._copy_myimage(img, self.target_canvas)
                 t = newcopy
                 #print("new image", " orig: ", str(img), " copy: ", str(t), " selected: ", str(t.is_selected())) if self.debug else True
                 list_dragged_images.append(t)
@@ -3075,14 +3125,12 @@ class Diatisch:
 
         for i in self.list_source_images:
             #print("* H Filename / select_ctr / selected / tag: ", i.filename, ' / ' , i.selected, ' / ', str(i.is_selected()), ' / ', i.tag) if self.debug else True
-            newcopy = MyImage(i.get_filename(), i.get_mts(), i.canvas, i.tag) # make a copy of the original source image because we need some independent attributes like selected 
-            newcopy.selected = i.selected
+            newcopy = self._copy_myimage(i)
             h.list_source_images.append(newcopy)
             hashsum_source_filenames.update(i.filename.encode(encoding = 'UTF-8', errors = 'strict'))
             str_source_selection += str(i.selected)
         for i in self.list_target_images:
-            newcopy = MyImage(i.get_filename(), i.get_mts(), i.canvas, i.tag) # make a copy of the original source image because we need some independent attributes like selected 
-            newcopy.selected = i.selected
+            newcopy = self._copy_myimage(i)
             h.list_target_images.append(newcopy)
             hashsum_target_filenames.update(i.filename.encode(encoding = 'UTF-8', errors = 'strict'))
             str_target_selection += str(i.selected)
