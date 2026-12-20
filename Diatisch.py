@@ -3022,35 +3022,35 @@ class Diatisch:
         for i in self.list_source_images:
             str_source_selection += str(i.selected)
         hashsum_source_selection.update(str_source_selection.encode(encoding = 'UTF-8', errors = 'strict'))
-        if hashsum_source_selection != h.str_hashsum_source_selection:
+        if hashsum_source_selection.hexdigest() != h.str_hashsum_source_selection:
             return True
 
         for i in self.list_target_images:
             str_target_selection += str(i.selected)
         hashsum_target_selection.update(str_target_selection.encode(encoding = 'UTF-8', errors = 'strict'))
-        if hashsum_target_selection != h.str_hashsum_target_selection:
+        if hashsum_target_selection.hexdigest() != h.str_hashsum_target_selection:
             return True
 
         # get a string representing the current files source / target
         for i in self.list_source_images:
             hashsum_source_filenames.update(i.filename.encode(encoding = 'UTF-8', errors = 'strict'))
-        if hashsum_source_filenames != h.str_hashsum_source_filenames:
+        if hashsum_source_filenames.hexdigest() != h.str_hashsum_source_filenames:
             return True
 
         for i in self.list_target_images:
             hashsum_target_filenames.update(i.filename.encode(encoding = 'UTF-8', errors = 'strict'))
-        if hashsum_target_filenames != h.str_hashsum_target_filenames:
+        if hashsum_target_filenames.hexdigest() != h.str_hashsum_target_filenames:
             return True
 
         # get a string representing the current FSImages displayed source / target
         for i in self.dict_file_FSImage_source:
             hashsum_file_FSImage_source.update(i.encode(encoding = 'UTF-8', errors = 'strict'))
-        if hashsum_file_FSImage_source != h.hashsum_file_FSImage_source:
+        if hashsum_file_FSImage_source.hexdigest() != h.str_hashsum_file_thumbnail_source:
             return True
 
         for i in self.dict_file_FSImage_target:
             hashsum_file_FSImage_target.update(i.encode(encoding = 'UTF-8', errors = 'strict'))
-        if hashsum_file_FSImage_target != h.hashsum_file_FSImage_target:
+        if hashsum_file_FSImage_target.hexdigest() != h.str_hashsum_file_thumbnail_target:
             return True
             
         # nothing has changed
@@ -3407,6 +3407,8 @@ class Diatisch:
         self.dict_source_images = self.display_image_objects(
             self.list_source_images, self.source_canvas, self.Label_source_ctr, busy=busy)
         self.apply_selections(self.list_source_images, self.source_canvas)
+        # a new sort order is an undoable change (skipped when unchanged)
+        self.historize_process(_("sort source images"))
 
 
     def apply_selections(self, list_images, canvas):
