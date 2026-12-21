@@ -791,6 +791,8 @@ class Diatisch:
         self.source_canvas.bind("<Right>", lambda event: self.source_canvas.xview(tk.SCROLL,  1, "unit"))
         self.source_canvas.bind("<Shift-Right>", self.key_extend_selection)
         self.source_canvas.bind("<Shift-Left>", self.key_extend_selection)
+        self.source_canvas.bind("<Shift-Up>", self.key_extend_selection)
+        self.source_canvas.bind("<Shift-Down>", self.key_extend_selection)
         self.source_canvas.bind("<Up>",    lambda event: self.source_canvas.yview(tk.SCROLL, -1, "unit"))
         self.source_canvas.bind("<Down>",  lambda event: self.source_canvas.yview(tk.SCROLL,  1, "unit"))
  
@@ -813,6 +815,8 @@ class Diatisch:
         self.target_canvas.bind("<Right>", lambda event: self.target_canvas.xview(tk.SCROLL,  1, "unit"))
         self.target_canvas.bind("<Shift-Right>", self.key_extend_selection)
         self.target_canvas.bind("<Shift-Left>", self.key_extend_selection)
+        self.target_canvas.bind("<Shift-Up>", self.key_extend_selection)
+        self.target_canvas.bind("<Shift-Down>", self.key_extend_selection)
         self.target_canvas.bind("<Up>",    lambda event: self.target_canvas.yview(tk.SCROLL, -1, "unit"))
         self.target_canvas.bind("<Down>",  lambda event: self.target_canvas.yview(tk.SCROLL,  1, "unit"))
  
@@ -859,6 +863,11 @@ class Diatisch:
         self.root.bind('<Control-c>', self.key_clipboard_copy)
         self.root.bind('<Control-x>', self.key_clipboard_cut)
         self.root.bind('<Control-v>', self.key_clipboard_paste)
+        # fallback for Shift+arrows while the mouse button is held (canvas may not have focus)
+        self.root.bind('<Shift-Right>', self.key_extend_selection)
+        self.root.bind('<Shift-Left>', self.key_extend_selection)
+        self.root.bind('<Shift-Up>', self.key_extend_selection)
+        self.root.bind('<Shift-Down>', self.key_extend_selection)
 
 
         self.source_row, self.source_col = 0, 0
@@ -2260,7 +2269,10 @@ class Diatisch:
             selected = True
         else:
             selected = False
-        if ctrl_pressed == False:
+        # dragging an already selected image keeps the multi-selection so that
+        # all selected images are moved (DROP_FROM_TARGET) / copied (DROP_FROM_SOURCE) on drop
+        keep_selection = (action == action.PRESS and selected) or (action == action.RELEASE and not same)
+        if ctrl_pressed == False and not keep_selection:
             #print("unselect all: ", str(dict_images)) if self.debug else True
             c = self.unselect_all(dict_images, canvas)
             self.selection_changed = self.check_changed(self.selection_changed, c)
@@ -2364,16 +2376,25 @@ class Diatisch:
             
     
     def key_extend_selection(self, event):
-        # Shift+Left / Shift+Right: extend or shrink the selection like in a spreadsheet
+        # Shift+Left/Right/Up/Down: extend or shrink the selection like in a spreadsheet
         # (anchor = self.image_press, which persists after mouse release - no mouse button needed)
-        direction = "right" if event.keysym == "Right" else "left"
-        step = 1 if direction == "right" else -1
+        # vertical steps move one row = self.n images (display wraps rows at self.n columns)
+        if event.keysym == "Right":
+            direction, step = "right", 1
+        elif event.keysym == "Left":
+            direction, step = "left", -1
+        elif event.keysym == "Down":
+            direction, step = "down", self.n
+        else: # "Up"
+            direction, step = "up", -self.n
         # the key events are bound on the canvases, so event.widget is the focused canvas
         if event.widget is self.source_canvas:
             canvas, dict_images = self.source_canvas, self.dict_source_images
         elif event.widget is self.target_canvas:
             canvas, dict_images = self.target_canvas, self.dict_target_images
-        else: # fallback: canvas of the last mouse press
+        else: # not delivered to a canvas (root binding): only act while the mouse button is held
+            if self.drag_started_in not in ("source", "target"):
+                return # do not hijack Shift+arrows on other focused widgets
             if self.drag_started_in == "source":
                 canvas, dict_images = self.source_canvas, self.dict_source_images
             else:
@@ -2387,9 +2408,12 @@ class Diatisch:
                     anchor_idx = i
                     break
         if not extending or anchor_idx is None:
-            # this handler replaces the canvas "<Left>"/"<Right>" scroll bindings for
-            # Shift+Left/Right, so scroll the affected canvas here when not extending
-            canvas.xview(tk.SCROLL, step, "unit")
+            # this handler replaces the canvas arrow scroll bindings for Shift+arrows,
+            # so scroll the affected canvas here when not extending
+            if direction in ("left", "right"):
+                canvas.xview(tk.SCROLL, 1 if direction == "right" else -1, "unit")
+            else:
+                canvas.yview(tk.SCROLL, 1 if direction == "down" else -1, "unit")
             return "break"
         cursor_idx = None
         if self.extend_selection is not None:
@@ -2401,6 +2425,24 @@ class Diatisch:
             cursor_idx = anchor_idx
             self.extend_selection = None
             self.extend_direction = ""
+        # axis change (e.g. Shift+Right then Shift+Down): the 1D state (one direction) cannot
+        # represent an Excel-like rectangle, so collapse the current extension back to the
+        # anchor first and then start extending from the anchor in the new direction
+        old_axis = "x" if self.extend_direction in ("left", "right") else ("y" if self.extend_direction in ("up", "down") else "")
+        new_axis = "x" if direction in ("left", "right") else "y"
+        if old_axis != "" and old_axis != new_axis:
+            old_steps = {"right": 1, "left": -1, "down": self.n, "up": -self.n}
+            old_step = old_steps[self.extend_direction]
+            changed = False
+            idx = cursor_idx
+            while idx != anchor_idx and 0 <= idx < len(images):
+                c = self.unselect_image(images[idx], canvas)
+                changed = self.check_changed(changed, c)
+                idx -= old_step
+            self.extend_selection = None
+            self.extend_direction = ""
+            cursor_idx = anchor_idx
+            self.selection_changed = self.check_changed(self.selection_changed, changed)
         if self.extend_direction == "" or self.extend_direction == direction:
             # same direction (or not started yet): select the next image
             next_idx = cursor_idx + step
@@ -2411,8 +2453,10 @@ class Diatisch:
             changed = self.select_image(self.extend_selection, canvas)
         else:
             # direction changed: unselect the current image and move back toward the anchor
-            changed = self.unselect_image(images[cursor_idx], canvas)
             next_idx = cursor_idx + step
+            if next_idx < 0 or next_idx >= len(images):
+                return "break"
+            changed = self.unselect_image(images[cursor_idx], canvas)
             if next_idx == anchor_idx:
                 self.extend_selection = None
                 self.extend_direction = ""
@@ -2597,6 +2641,8 @@ class Diatisch:
         #print("Target rect is: ", str(target_rect)) if self.debug else True
         self.image_release = None
         changed = False
+        # did a Shift+arrow extension happen during this mouse press?
+        extended = self.extend_selection is not None
         if (self.check_event_in_rect(event, target_rect)): # there could be image(s) to drag
             print("*** Drop Event in target_canvas") if self.debug else True
             print ("Drop event: ", " x_root: ", str(event.x_root), " y_root: ", str(event.y_root), " x: ", str(event.x), " y: ", str(event.y)) if self.debug else True
@@ -2612,7 +2658,9 @@ class Diatisch:
                 changed = self.update_target_canvas(event, self.dict_source_images, target_rect, pt.DROP_FROM_SOURCE)
             elif self.drag_started_in == "target": # move images within target
                 # unselect image if it was selected and drop event is on saved image clicked (self.image_clicked)
-                self.selection(event, self.target_canvas, self.dict_target_images, action.RELEASE) 
+                # keep a selection extended with Shift+arrows when the mouse button is released
+                if not extended:
+                    self.selection(event, self.target_canvas, self.dict_target_images, action.RELEASE) 
                 print("canvas_target_rebuild_required = ", str(self.canvas_target_rebuild_required)) if self.debug else True
                 if self.canvas_target_rebuild_required:
                     changed = self.update_target_canvas(event, self.dict_target_images, target_rect, pt.DROP_FROM_TARGET)
@@ -2629,7 +2677,9 @@ class Diatisch:
             if img_closest_id > 0:
                 self.image_release = self.dict_source_images[img_closest_id]
                 print("image found in source canvas, action = RELEASE: ", self.image_release.get_filename()) if self.debug else True
-                self.selection(event, self.source_canvas, self.dict_source_images, action.RELEASE)
+                # keep a selection extended with Shift+arrows when the mouse button is released
+                if not extended:
+                    self.selection(event, self.source_canvas, self.dict_source_images, action.RELEASE)
             else: # do nothing
                 print("no image found in source canvas, action = PRESS") if self.debug else True
             self.source_canvas.focus_set()
