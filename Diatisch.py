@@ -2230,6 +2230,13 @@ class Diatisch:
             ctrl_pressed = True
         else:
             ctrl_pressed = False
+        if event.state & 0x0001: # shift pressed
+            shift_pressed = True
+            changed = self._select_range(canvas, dict_images)
+            self.selection_changed = self.check_changed(self.selection_changed, changed)
+            return
+        else:
+            shift_pressed = False
         if self.image_press != self.image_release: # same image
             same = False
         else:
@@ -2301,6 +2308,45 @@ class Diatisch:
                     self.selection_changed = self.check_changed(self.selection_changed, c)
                     self.canvas_target_rebuild_required = True # drop image requires action
         return
+        
+    def _select_range(self, canvas: object, dict_images: dict): # called from selection when shift pressed  
+        """Select the range between the pressed image (anchor) and the nearest
+        already selected image, or from the first image up to the pressed one
+        when nothing is selected. Additive: existing selections are kept.
+        Returns True if any image changed its state."""
+        img = self.image_press
+        if img is None:
+            return False
+
+        images = list(dict_images.values())   # insertion order == display order
+        pos = None
+        for i, image in enumerate(images):
+            if image is img:
+                pos = i
+                break
+        if pos is None:
+            return False
+
+        selected_before = [i for i in range(pos) if images[i].is_selected()]
+        selected_after  = [i for i in range(pos + 1, len(images)) if images[i].is_selected()]
+
+        if not selected_before and not selected_after and not img.is_selected():
+            start, end = 0, pos            # nothing selected: first image .. anchor
+        elif selected_before:
+            start, end = max(selected_before), pos
+        elif selected_after:
+            start, end = pos, min(selected_after)
+        else:
+            start, end = pos, pos          # only the anchor itself is selected
+        if start > end:
+            start, end = end, start
+
+        changed = False
+        for i in range(start, end + 1):
+            c = self.select_image(images[i], canvas)
+            changed = self.check_changed(changed, c)
+        return changed
+            
     
     def check_changed(self, s, c):
         # if 1st arg is False, set to True is 2nd arg is true. Purpose: never reset a True value to False
