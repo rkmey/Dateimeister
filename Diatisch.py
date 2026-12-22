@@ -372,6 +372,9 @@ class Thumbnail:
 class Diatisch:
     line_width = 5
     line_color = "red"
+    zoom_row_height_min = 60    # image row height limits for zoom (mouse wheel / Ctrl+ / Ctrl-)
+    zoom_row_height_max = 600
+    zoom_row_height_step = 20
     # 20240813 we want to store images only once per canvas not in every MyImage-object, access is via filename which is stored in MyImage object
     #  we need dict as a "global" class variable because we want to access it also from methods of MyImage-objects.
     idx_high = 0 # Index into dict, incrementented by each call to load images
@@ -411,6 +414,18 @@ class Diatisch:
         self.m, self.n = 10, 5
         self.image_width = 1500  # Adjust as needed
         self.row_height  = 200
+        # row height of the images on each canvas; can be changed independently (zoom)
+        self.row_height_source = self.row_height
+        self.row_height_target = self.row_height
+        self.base_row_height = 600   # ceiling for cached base PIL images (zoom rescales from them)
+        self.dict_pil_base = {}        # idx_akt -> {filename: PIL.Image}
+        self.dict_photo_source = {}    # idx_akt -> {filename: PhotoImage for source canvas}
+        self.dict_photo_target = {}    # idx_akt -> {filename: PhotoImage for target canvas}
+        self.photo_row_height_source = {}  # idx_akt -> row height the source photos were built for
+        self.photo_row_height_target = {}  # idx_akt -> row height the target photos were built for
+        # pending debounce timer for zoom (a mouse wheel burst redraws the canvas only once)
+        self.zoom_after_id = None
+        self.zoom_pending_canvas = None
         self.xpos = 0
         self.ypos = 0
         self.root.bind("<Configure>", self.on_configure) # we want to know if size changes
@@ -795,6 +810,9 @@ class Diatisch:
         self.source_canvas.bind("<Shift-Down>", self.key_extend_selection)
         self.source_canvas.bind("<Up>",    lambda event: self.source_canvas.yview(tk.SCROLL, -1, "unit"))
         self.source_canvas.bind("<Down>",  lambda event: self.source_canvas.yview(tk.SCROLL,  1, "unit"))
+        self.source_canvas.bind("<MouseWheel>", self.on_mousewheel_zoom)
+        self.source_canvas.bind("<Button-4>", self.on_mousewheel_zoom)
+        self.source_canvas.bind("<Button-5>", self.on_mousewheel_zoom)
  
         # canvas target with scrollbars
         self.target_canvas = ScrollableCanvas(self.Frame_target, bg="darkgrey")
@@ -819,6 +837,9 @@ class Diatisch:
         self.target_canvas.bind("<Shift-Down>", self.key_extend_selection)
         self.target_canvas.bind("<Up>",    lambda event: self.target_canvas.yview(tk.SCROLL, -1, "unit"))
         self.target_canvas.bind("<Down>",  lambda event: self.target_canvas.yview(tk.SCROLL,  1, "unit"))
+        self.target_canvas.bind("<MouseWheel>", self.on_mousewheel_zoom)
+        self.target_canvas.bind("<Button-4>", self.on_mousewheel_zoom)
+        self.target_canvas.bind("<Button-5>", self.on_mousewheel_zoom)
  
         # source control buttons
         anz_button_source = 5
@@ -868,6 +889,15 @@ class Diatisch:
         self.root.bind('<Shift-Left>', self.key_extend_selection)
         self.root.bind('<Shift-Up>', self.key_extend_selection)
         self.root.bind('<Shift-Down>', self.key_extend_selection)
+        # zoom with Ctrl+ / Ctrl- (focused canvas) and mouse wheel over a canvas
+        self.root.bind('<Control-plus>', lambda event: self.key_zoom_canvas(event, True))
+        self.root.bind('<Control-equal>', lambda event: self.key_zoom_canvas(event, True))
+        self.root.bind('<Control-KP_Add>', lambda event: self.key_zoom_canvas(event, True))
+        self.root.bind('<Control-minus>', lambda event: self.key_zoom_canvas(event, False))
+        self.root.bind('<Control-KP_Subtract>', lambda event: self.key_zoom_canvas(event, False))
+        self.root.bind('<MouseWheel>', self.on_mousewheel_zoom)
+        self.root.bind('<Button-4>', self.on_mousewheel_zoom)
+        self.root.bind('<Button-5>', self.on_mousewheel_zoom)
 
 
         self.source_row, self.source_col = 0, 0
@@ -1171,18 +1201,24 @@ class Diatisch:
         # embedded JPEG of a RAW file as PIL image, None if not possible
         try:
             import rawpy_loader
-            pil, w, h = rawpy_loader.load_raw_thumbnail(filename, height = self.row_height)
+            pil, w, h = rawpy_loader.load_raw_thumbnail(filename, height = self.base_row_height)
             return pil
         except Exception as e:
             print(f"RAW not displayable: {filename} ({type(e).__name__}: {e})") if self.debug else True
             return None
 
     def _placeholder_image(self, label):
-        img = Image.new("RGB", (int(self.row_height * 1.5), self.row_height), "#2f4f8f")
+        img = Image.new("RGB", (int(self.base_row_height * 1.5), self.base_row_height), "#2f4f8f")
         ImageDraw.Draw(img).text((10, 10), label or "?", fill = "white")
         return img
 
-    def make_photo(self, filename, canvas):
+    def _base_pil(self, filename):
+        # base PIL image of a file, loaded and cached once per history index, so that the file is
+        # not read again when photos are created for source and target at their own row heights
+        idx = Diatisch.idx_akt
+        cache = self.dict_pil_base.setdefault(idx, {})
+        if filename in cache:
+            return cache[filename]
         # thumbnail for a file depending on its process type. RAW: embedded JPEG, otherwise companion JPEG,
         # otherwise (and for unreadable files) a blue rectangle, so that the file stays visible and selectable.
         ptype = self.process_type_of(filename)
@@ -1202,14 +1238,49 @@ class Diatisch:
                 pil = Image.open(filename)
             if pil is not None:
                 w, h = pil.size
-                faktor = min(self.row_height / h, self.image_width / w)
+                faktor = min(self.base_row_height / h, self.image_width / w)
                 pil.thumbnail((int(w * faktor), int(h * faktor)))
         except Exception as e:
             print(f"Image not readable: {filename} ({type(e).__name__}: {e})")
             pil = None
         if pil is None:
             pil = self._placeholder_image(ptype or "?")
+        cache[filename] = pil
+        return pil
+
+    def _photo_from_base(self, base, canvas, row_height):
+        # create a PhotoImage from the cached base PIL image scaled to the row height of the canvas
+        w, h = base.size
+        faktor = min(row_height / h, self.image_width / w) if w > 0 and h > 0 else 1
+        pil = base.copy()
+        pil.thumbnail((max(1, int(w * faktor)), max(1, int(h * faktor))))
         return ImageTk.PhotoImage(pil, master = canvas)
+
+    def _photo_cache_for_canvas(self, canvas):
+        # returns (PhotoImage cache dict of the current history index, row height of the canvas);
+        # clears the cache when the canvas row height changed so photos are rebuilt at the new size
+        idx = Diatisch.idx_akt
+        if canvas is self.source_canvas:
+            row_height = self.row_height_source
+            cache = self.dict_photo_source.setdefault(idx, {})
+            height_map = self.photo_row_height_source
+        else:
+            row_height = self.row_height_target
+            cache = self.dict_photo_target.setdefault(idx, {})
+            height_map = self.photo_row_height_target
+        if height_map.get(idx) != row_height:
+            cache.clear()
+            height_map[idx] = row_height
+        return cache, row_height
+
+    def make_photo(self, filename, canvas):
+        # PhotoImage for a file at the size of the given canvas, built from the cached base PIL image
+        cache, row_height = self._photo_cache_for_canvas(canvas)
+        if filename in cache:
+            return cache[filename]
+        photo = self._photo_from_base(self._base_pil(filename), canvas, row_height)
+        cache[filename] = photo
+        return photo
 
     def create_fsimage(self, canvas_type, img, file):
         # detail window for source or target image. file = original filename (key in dict_file_FSImage_*)
@@ -2463,7 +2534,39 @@ class Diatisch:
             else:
                 self.extend_selection = images[next_idx]
         self.selection_changed = self.check_changed(self.selection_changed, changed)
+        if self.extend_selection is not None:
+            self._scroll_image_into_view(canvas, self.extend_selection)
         return "break"
+
+    def _scroll_image_into_view(self, canvas, image):
+        # scroll the canvas so that the given image (selection cursor) is visible
+        bbox = canvas.bbox(image.get_tag())
+        if bbox is None:
+            return
+        region = canvas.bbox("all")
+        if region is None:
+            return
+        view_x0 = canvas.canvasx(0)
+        view_y0 = canvas.canvasy(0)
+        view_w = canvas.winfo_width()
+        view_h = canvas.winfo_height()
+        x0, y0, x1, y1 = bbox
+        new_x = view_x0
+        new_y = view_y0
+        if x1 > view_x0 + view_w:
+            new_x = x1 - view_w
+        if x0 < view_x0:
+            new_x = x0
+        if y1 > view_y0 + view_h:
+            new_y = y1 - view_h
+        if y0 < view_y0:
+            new_y = y0
+        region_w = region[2] - region[0]
+        region_h = region[3] - region[1]
+        if new_x != view_x0 and region_w > 0:
+            canvas.xview_moveto(max(0.0, min(1.0, (new_x - region[0]) / region_w)))
+        if new_y != view_y0 and region_h > 0:
+            canvas.yview_moveto(max(0.0, min(1.0, (new_y - region[1]) / region_h)))
 
     def check_changed(self, s, c):
         # if 1st arg is False, set to True is 2nd arg is true. Purpose: never reset a True value to False
@@ -2636,6 +2739,7 @@ class Diatisch:
         #print("Drop") if self.debug else True
         # finish scrolling when button released - of course onla when scrolling
         self.scroll = False
+        self._flush_zoom()
         target_rect = self.get_root_coordinates_for_widget(self.target_canvas)
         source_rect = self.get_root_coordinates_for_widget(self.source_canvas)
         #print("Target rect is: ", str(target_rect)) if self.debug else True
@@ -3038,6 +3142,7 @@ class Diatisch:
         ctr  = 0
         canvas.delete("all")
         dict_images = {}
+        photo_cache, row_height = self._photo_cache_for_canvas(canvas)
         total = len(list_obj) if list_obj else 0
         for idx, i in enumerate(list_obj, start=1):
             if busy is not None and busy.cancelled:
@@ -3046,7 +3151,10 @@ class Diatisch:
                 busy.update_progress(idx, total)
             filename = i.get_filename()
             #print("try to show image: " , filename) if self.debug else True
-            photo = i.get_image()
+            photo = photo_cache.get(filename)
+            if photo is None:
+                photo = self._photo_from_base(self._base_pil(filename), canvas, row_height)
+                photo_cache[filename] = photo
             img_id = canvas.create_image(xpos, ypos, anchor='nw', image = photo, tags = 'images')
             display_width, display_height = photo.width(), photo.height()
             # draw rect consisting of 4 dotted lines because create rectagle does not support dotted lines
@@ -3067,7 +3175,7 @@ class Diatisch:
                 col = 0
                 row += 1
                 xpos = 0
-                ypos += self.row_height
+                ypos += row_height
         canvas.update()
         canvas.configure(scrollregion=canvas.bbox("all"))
         #for t in dict_images:
@@ -3079,6 +3187,86 @@ class Diatisch:
         self.ctr_targetfiles = ctr
         self.endis_menu_items()
         return dict_images
+
+    # ----------------------------------------------------------------------
+    # zoom (mouse wheel / Ctrl+ / Ctrl-) with debounce
+    # ----------------------------------------------------------------------
+    def on_mousewheel_zoom(self, event):
+        # mouse wheel over a canvas zooms the images of this canvas; the wheel event may be
+        # delivered to the focused widget, so fall back to the widget under the pointer
+        canvas = event.widget if event.widget in (self.source_canvas, self.target_canvas) else None
+        if canvas is None:
+            try:
+                widget = self.root.winfo_containing(event.x_root, event.y_root)
+            except Exception:
+                widget = None
+            if widget in (self.source_canvas, self.target_canvas):
+                canvas = widget
+        if canvas is None:
+            return
+        if getattr(event, "num", None) == 4:   # X11: wheel up
+            larger = True
+        elif getattr(event, "num", None) == 5: # X11: wheel down
+            larger = False
+        else:
+            larger = event.delta > 0
+        self._zoom_canvas(canvas, larger)
+        return "break"
+
+    def key_zoom_canvas(self, event, larger):
+        # Ctrl+plus / Ctrl+minus zoom the canvas which has the keyboard focus
+        focus = self.root.focus_get()
+        if focus not in (self.source_canvas, self.target_canvas):
+            return "break" # no canvas focused: ignore
+        self._zoom_canvas(focus, larger)
+        return "break"
+
+    def _zoom_canvas(self, canvas, larger):
+        # change the row height of the canvas and redraw it after a short debounce, so a
+        # mouse wheel burst only rebuilds the canvas once
+        if canvas is self.source_canvas:
+            row_height = self.row_height_source
+        else:
+            row_height = self.row_height_target
+        if larger:
+            row_height = min(row_height + self.zoom_row_height_step, self.zoom_row_height_max)
+        else:
+            row_height = max(row_height - self.zoom_row_height_step, self.zoom_row_height_min)
+        if canvas is self.source_canvas:
+            if row_height == self.row_height_source:
+                return
+            self.row_height_source = row_height
+        else:
+            if row_height == self.row_height_target:
+                return
+            self.row_height_target = row_height
+        self.zoom_pending_canvas = canvas
+        if self.zoom_after_id is not None:
+            self.root.after_cancel(self.zoom_after_id)
+        self.zoom_after_id = self.root.after(250, self._apply_zoom)
+
+    def _apply_zoom(self):
+        # timer callback: rebuild the canvas at the new row height, restore selection and historize
+        self.zoom_after_id = None
+        canvas = self.zoom_pending_canvas
+        self.zoom_pending_canvas = None
+        if canvas is self.source_canvas:
+            self.dict_source_images = self.display_image_objects(
+                self.list_source_images, self.source_canvas, self.Label_source_ctr)
+            self.apply_selections(self.list_source_images, self.source_canvas)
+            self.historize_process(_("resize source images"))
+        elif canvas is self.target_canvas:
+            self.dict_target_images = self.display_image_objects(
+                self.list_target_images, self.target_canvas, self.Label_target_ctr)
+            self.apply_selections(self.list_target_images, self.target_canvas)
+            self.historize_process(_("resize target images"))
+
+    def _flush_zoom(self):
+        # apply a pending zoom immediately (e.g. before undo / redo or drop)
+        if self.zoom_after_id is not None:
+            self.root.after_cancel(self.zoom_after_id)
+            self.zoom_after_id = None
+            self._apply_zoom()
 
     # ----------------------------------------------------------------------
     # 20261112: event handler for closing event
@@ -3099,6 +3287,7 @@ class Diatisch:
     # Undo /Redo functions
     def process_undo(self, event):
         print("ctrl_z pressed.") if self.debug else True
+        self._flush_zoom()
         rc, p_now, p_before = self.UR.process_undo()
         if not rc: # undo was not possible
             messagebox.showinfo(_("UNDO"), _("no further processes which can be undone"), parent = self.root)
@@ -3111,6 +3300,7 @@ class Diatisch:
 
     def process_redo(self, event):
         print("ctrl_y pressed.") if self.debug else True
+        self._flush_zoom()
         rc, p_now, p_before = self.UR.process_redo()
         if not rc:
             messagebox.showinfo(_("REDO"), _("no further processes which can be redone"), parent = self.root)
@@ -3148,9 +3338,14 @@ class Diatisch:
         Diatisch.idx_akt = h.idx_akt            
         list_obj_source = h.list_source_images
         list_obj_target = h.list_target_images
+        # restore the image sizes (zoom) of both canvases before rebuilding, so that
+        # display_image_objects uses the restored row heights
+        self.row_height_source = h.source_row_height
+        self.row_height_target = h.target_row_height
         source_new = False
         target_new = False
-        if h.str_hashsum_source_filenames != self.dict_processid_histobj[processid_predecessor].str_hashsum_source_filenames:
+        if h.str_hashsum_source_filenames != self.dict_processid_histobj[processid_predecessor].str_hashsum_source_filenames \
+                or h.source_row_height != self.dict_processid_histobj[processid_predecessor].source_row_height:
             # rebuild list of source images
             self.list_source_images = []
             self.dict_source_images = {}
@@ -3159,7 +3354,8 @@ class Diatisch:
             self.dict_source_images = self.display_image_objects(self.list_source_images, self.source_canvas, self.Label_source_ctr)
             source_new = True
  
-        if h.str_hashsum_target_filenames != self.dict_processid_histobj[processid_predecessor].str_hashsum_target_filenames:
+        if h.str_hashsum_target_filenames != self.dict_processid_histobj[processid_predecessor].str_hashsum_target_filenames \
+                or h.target_row_height != self.dict_processid_histobj[processid_predecessor].target_row_height:
             # rebuild list of target images
             self.list_target_images = []
             self.dict_target_images = {}
@@ -3227,6 +3423,11 @@ class Diatisch:
         h = self.dict_processid_histobj.get(process_id, {})
         # empty dict at startup return True, we want to save the initial state
         if not h:
+            return True
+        # image size (zoom) of the source / target canvas changed
+        if h.source_row_height != self.row_height_source:
+            return True
+        if h.target_row_height != self.row_height_target:
             return True
             
         hashsum_source_filenames = hashlib.md5()
@@ -3319,6 +3520,8 @@ class Diatisch:
         
         h.source_select_ctr = self.source_canvas.select_ctr
         h.target_select_ctr = self.target_canvas.select_ctr
+        h.source_row_height = self.row_height_source
+        h.target_row_height = self.row_height_target
         
         # historize hashsums
         h.str_hashsum_source_filenames = hashsum_source_filenames.hexdigest()
@@ -3650,6 +3853,9 @@ class HistObj:
         self.list_target_images = []
         self.source_select_ctr = 0
         self.target_select_ctr = 0
+        # row height (image size) of the source / target canvas at this state
+        self.source_row_height = 200
+        self.target_row_height = 200
 
         self.str_hashsum_source_filenames = ""
         self.str_hashsum_target_filenames = ""
