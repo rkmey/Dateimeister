@@ -79,6 +79,10 @@ class MyFSImage:
         self.debug = debug
         self.file = file
         self.action_event = action_event
+        
+        # variables for image processing ("edit")
+        self.edit_section = False
+
 
         # ------------------------------------------------------------------
         # Display mode (RAW or normal image) comes from the thumbnail's
@@ -151,22 +155,30 @@ class MyFSImage:
         relw_frame_2      = (1 - relw_frame_canvas) - gap
         relh_1            = .3 - gap
         relh_2            = 1 - relh_1 - 4 * gap
+        self._relh_frame_edit = .05 # rel height of the frame that holds the controls to process image (size, contrast,...)
 
         # We store the layout parameters on self so we can restore them
         # after leaving fullscreen.
         self._gap = gap
         self._relw_frame_canvas = relw_frame_canvas
-        self._relh_frame_canvas = relh_frame_canvas
+        self._relh_frame_canvas = relh_frame_canvas - self._relh_frame_edit
         self._relw_frame_1 = relw_frame_1
         self._relw_frame_2 = relw_frame_2
         self._relh_1 = relh_1
         self._relh_2 = relh_2
 
         self.frame_canvas = tk.Frame(self.root)
-        self.frame_canvas.place(relx=gap, rely=gap, relheight=relh_frame_canvas, relwidth=relw_frame_canvas)
+        self.frame_canvas.place(relx=gap, rely=gap, relheight=self._relh_frame_canvas, relwidth=relw_frame_canvas)
         self.frame_canvas.configure(relief='flat', background=tools._bgcolor)
         self.frame_canvas.configure(background=tools._bgcolor_dbg) if self.debug else True
         self.frame_canvas.update()
+        
+        # create a frame below frame canvas to hold the controls for image processing.
+        self.frame_edit = tk.Frame(self.root)
+        self.frame_edit.place(relx=self._gap, rely=self._relh_frame_canvas + self._gap, relheight=self._relh_frame_edit - 2*self._gap, relwidth=self._relw_frame_canvas)
+        self.frame_edit.configure(relief='flat', background=tools._bgcolor)
+        self.frame_edit.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.frame_edit.update()
 
         self.frame_1_1 = tk.Frame(self.root)
         self.frame_1_1.place(relx=relw_frame_canvas + 2 * gap, rely=gap, relheight=relh_1, relwidth=relw_frame_1)
@@ -187,7 +199,19 @@ class MyFSImage:
         self.frame_2.update()
 
         self.text_font = Font(family="Helvetica", size=6)
-        relw_button = 0.975
+        relw_button = .15
+        relh_button = .975
+        # ------------------------------------------------------------------
+        # Edit controls: size, apply, undo, redo
+        # ------------------------------------------------------------------
+        dict_widgets = {}
+        dict_widgets["2"] = {
+          "WIDGET": tk.Button, "VAR": "Button_size", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
+          "ANCHOR": "START", "CALLBACK": self.edit_section_handler,
+          "TEXT": "Edit section ON", "STATE": tk.ACTIVE, "TT": "change section", "FONT": self.text_font}
+        tools.create_widgets_from_dict(dict_widgets, self.frame_edit, "HORIZONTAL", font=self.text_font, bgcolor=tools._bgcolor)
+
+        relw_button = .975
         # For RAW we need space for one extra button and one extra label.
         if self.is_raw:
             relh_button = .16
@@ -266,6 +290,13 @@ class MyFSImage:
         self.f.configure(relief="ridge")
         self.f.configure(selectbackground="#c4c4c4")
         self.f.configure(selectforeground="black")
+        self.f.bind("<Configure>", self.on_canvas_resize)
+        
+        # tag line width(lw) and rel. coordinates for section rect
+        self.tag_rect_section = "rect_section"
+        self.lw = 6
+        self.rel_rect_section = (0.0, 0.0, 1.0, 1,0)
+
 
         # canvas scrollbars
         self.V_I = Scrollbar(self.frame_canvas)
@@ -414,6 +445,20 @@ class MyFSImage:
     def debug_info_resize(self, text):
         print("{:s} elapsed start resize".format(text))
 
+    
+    
+    """ called when canvas is resized, then adjust section rect
+    """
+    def on_canvas_resize(self, event):
+        if self.edit_section:
+            w, h = event.width, event.height
+            x1 = self.rel_rect_section[0] * w + self.lw
+            y1 = self.rel_rect_section[1] * h + self.lw
+            x2 = self.rel_rect_section[2] * w - self.lw
+            y2 = self.rel_rect_section[3] * h - self.lw
+            self.f.coords(self.tag_rect_section, x1, y1, x2, y2)   # Tag instead of id
+
+
     # ------------------------------------------------------------------
     # Fullscreen
     # ------------------------------------------------------------------
@@ -430,6 +475,7 @@ class MyFSImage:
         self.frame_1_2.place_forget()
         self.frame_2.place_forget()
         self.frame_canvas.place(relx=0, rely=0, relheight=1.0, relwidth=1.0)
+        self.frame_edit.place_forget()
 
         # In fullscreen the canvas must be really borderless and the
         # scrollbars must not eat any space. The user scrolls with the
@@ -471,6 +517,7 @@ class MyFSImage:
         self.frame_1_1.place_forget()
         self.frame_1_2.place_forget()
         self.frame_2.place_forget()
+        self.frame_edit.place_forget()
 
         gap = self._gap
         relw_frame_canvas = self._relw_frame_canvas
@@ -484,6 +531,7 @@ class MyFSImage:
         self.frame_1_1.place(relx=relw_frame_canvas + 2 * gap, rely=gap, relheight=relh_1, relwidth=relw_frame_1)
         self.frame_1_2.place(relx=relw_frame_canvas + relw_frame_1 + 3 * gap, rely=gap, relheight=relh_1, relwidth=relw_frame_1)
         self.frame_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap, relheight=relh_2, relwidth=relw_frame_2 - 2 * gap)
+        self.frame_edit.place(relx=self._gap, rely=self._relh_frame_canvas + self._gap, relheight=self._relh_frame_edit - 2*self._gap, relwidth=self._relw_frame_canvas)
 
         self._reapply_zoom()
 
@@ -555,8 +603,10 @@ class MyFSImage:
                              rely=overlay_rely,
                              relheight=overlay_height,
                              relwidth=total_width / 2)
+        self.frame_edit.place(in_=self.frame_canvas, relx = 0.0, rely = .9, relheight = .05, relwidth = .1)
         self.frame_1_1.lift()
         self.frame_1_2.lift()
+        self.frame_edit.lift()
 
         # Restart the hide timer.
         if self._hide_timer_id:
@@ -569,6 +619,7 @@ class MyFSImage:
         if self.is_fullscreen:
             self.frame_1_1.place_forget()
             self.frame_1_2.place_forget()
+            self.frame_edit.place_forget()
 
     def _start_mouse_watch(self):
         """Watch the mouse position and show the controls on movement."""
@@ -754,6 +805,27 @@ class MyFSImage:
             self.Button_all_meta.config(text="view all meta")
             self.show_all_meta = False
 
+    # edit buttons
+    """
+    draw a rect with 8 "handles" represented by small circles. 
+    when clicked into the image find nearest, highlight and let mouse pointer jump to it
+    """
+    def edit_section_handler(self):
+        if not self.edit_section:
+            w, h = self.f.winfo_width(), self.f.winfo_height()
+            x1 = self.rel_rect_section[0] * w + self.lw
+            y1 = self.rel_rect_section[1] * h + self.lw
+            x2 = self.rel_rect_section[2] * w - self.lw
+            y2 = self.rel_rect_section[3] * h - self.lw
+            self.f.create_rectangle(x1, y1, x2, y2, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
+            self.Button_size.config(text = "Edit section OFF")
+            self.edit_section = True
+        else:     
+            self.Button_size.config(text = "Edit section ON")
+            self.f.delete(self.tag_rect_section)
+            self.edit_section = False
+
+
     # ------------------------------------------------------------------
     # Event handlers
     # ------------------------------------------------------------------
@@ -867,6 +939,7 @@ class MyFSImage:
         self.id = self.f.create_image(0, 0, anchor='nw', image=self.pimg, tags='images')
         self.f.tag_raise("rect")
         self.f.tag_raise("text")
+        self.f.tag_raise(self.tag_rect_section)
         self.f.update()
 
         if self.is_fullscreen:
