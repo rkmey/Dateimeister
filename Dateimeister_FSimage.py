@@ -818,6 +818,8 @@ class MyFSImage:
             x2 = self.rel_rect_section[2] * w - self.lw
             y2 = self.rel_rect_section[3] * h - self.lw
             self.f.create_rectangle(x1, y1, x2, y2, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
+            r = 2 * self.lw
+            self.f.create_oval(x1-r, y1-r, x1+r, y1+r, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
             self.Button_size.config(text = "Edit section OFF")
             self.edit_section = True
         else:     
