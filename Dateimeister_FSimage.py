@@ -34,6 +34,8 @@ from PIL import Image, ImageTk
 from datetime import datetime, timezone
 from typing import Callable
 
+from itertools import product
+
 import tools
 import dateimeister_video as DV
 import Tooltip as TT
@@ -294,8 +296,13 @@ class MyFSImage:
         
         # tag line width(lw) and rel. coordinates for section rect
         self.tag_rect_section = "rect_section"
+        self.tag_rect_handle  = "rect_handle"
         self.lw = 6
         self.rel_rect_section = (0.0, 0.0, 1.0, 1,0)
+
+        # number of "handles" for rect_section, normally 3
+        self.rect_section_num_x = 3
+        self.rect_section_num_y = 7
 
 
         # canvas scrollbars
@@ -451,12 +458,7 @@ class MyFSImage:
     """
     def on_canvas_resize(self, event):
         if self.edit_section:
-            w, h = event.width, event.height
-            x1 = self.rel_rect_section[0] * w + self.lw
-            y1 = self.rel_rect_section[1] * h + self.lw
-            x2 = self.rel_rect_section[2] * w - self.lw
-            y2 = self.rel_rect_section[3] * h - self.lw
-            self.f.coords(self.tag_rect_section, x1, y1, x2, y2)   # Tag instead of id
+            self._rect_section(False, event.width, event.height) # false means only coordinates are adjusted.
 
 
     # ------------------------------------------------------------------
@@ -812,20 +814,42 @@ class MyFSImage:
     """
     def edit_section_handler(self):
         if not self.edit_section:
-            w, h = self.f.winfo_width(), self.f.winfo_height()
-            x1 = self.rel_rect_section[0] * w + self.lw
-            y1 = self.rel_rect_section[1] * h + self.lw
-            x2 = self.rel_rect_section[2] * w - self.lw
-            y2 = self.rel_rect_section[3] * h - self.lw
-            self.f.create_rectangle(x1, y1, x2, y2, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
-            r = 2 * self.lw
-            self.f.create_oval(x1-r, y1-r, x1+r, y1+r, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
+            # draw the recr
+            self._rect_section(True, self.f.winfo_width(), self.f.winfo_height())
             self.Button_size.config(text = "Edit section OFF")
             self.edit_section = True
         else:     
             self.Button_size.config(text = "Edit section ON")
             self.f.delete(self.tag_rect_section)
+            self.f.delete(self.tag_rect_handle)
             self.edit_section = False
+
+    def _rect_section(self, create:bool, w:int, h:int):
+        if not create:
+            print(f"resize rect_section {w}, {h}") if self.debug else True
+        x1 = self.rel_rect_section[0] * w + self.lw
+        y1 = self.rel_rect_section[1] * h + self.lw
+        x2 = self.rel_rect_section[2] * w - self.lw
+        y2 = self.rel_rect_section[3] * h - self.lw
+        if create: # create rect
+            self.f.create_rectangle(x1, y1, x2, y2, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
+        else: # rect already exists, new coordinates
+            self.f.coords(self.tag_rect_section, x1, y1, x2, y2)   # Tag instead of id
+
+        self.f.delete(self.tag_rect_handle)
+        r = 2 * self.lw
+        rx = x2 - x1
+        ry = y2 - y1
+        for i, j in product(range(0,self.rect_section_num_x), range(0, self.rect_section_num_y)):
+            factor_x = i / (self.rect_section_num_x - 1)
+            factor_y = j / (self.rect_section_num_y - 1)
+            print(f"range {factor_x}, {factor_y}") if self.debug else True
+            mx = x1 + rx * factor_x
+            my = y1 + ry * factor_y
+            if mx == x1 or mx == x2 or my == y1 or my == y2: # only on the rect edge not within rect
+                # we always create the handles new because we dont want to manage the ids
+                self.f.create_oval(mx-r, my-r, mx+r, my+r, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_handle)
+
 
 
     # ------------------------------------------------------------------
@@ -942,6 +966,7 @@ class MyFSImage:
         self.f.tag_raise("rect")
         self.f.tag_raise("text")
         self.f.tag_raise(self.tag_rect_section)
+        self.f.tag_raise(self.tag_rect_handle)
         self.f.update()
 
         if self.is_fullscreen:
