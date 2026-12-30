@@ -56,6 +56,17 @@ NO_METADATA_TEXT = "(no metadata)"
 # Imagetype value for which the RAW special path applies.
 
 
+class HistObj:
+    """Snapshot of the image edit state kept per history process id in MyFSImage."""
+    def __init__(self):
+        # absolute crop box relative to image_base, None = full base image
+        self.crop_box = None
+        # image parameters (defaults = unchanged); contrast/brightness follow later
+        self.contrast = None
+        self.brightness = None
+        self.text = ""
+
+
 class MyFSImage:
 
     # The class "constructor" - It's actually an initializer
@@ -87,7 +98,7 @@ class MyFSImage:
         self.edit_section = False
         self.drag_handle = None # edge flags of the handle currently dragged with the mouse
         self.UR = UR.Undo_Redo_FSImage(self.debug)
-        self.dict_processid_cropbox = {} # process id -> absolute crop box relative to image_base (None = full image)
+        self.dict_processid_histobj = {} # process id -> HistObj snapshot of the image edit state
 
 
         # ------------------------------------------------------------------
@@ -141,10 +152,10 @@ class MyFSImage:
         else:
             self.image = Image.open(file)
 
-        # base image for the edit history (undo / redo crop boxes are relative to it)
+        # base image for the edit history (undo / redo apply the HistObj snapshots to it)
         self.image_base = self.image
         self.UR.historize_process("open image")
-        self.dict_processid_cropbox[self.UR.get_processid_akt()] = None # None = full base image
+        self.dict_processid_histobj[self.UR.get_processid_akt()] = HistObj() # crop_box None = full base image
 
         # Create secondary (or popup) window.
         self.root = tk.Toplevel()
@@ -765,11 +776,11 @@ class MyFSImage:
             self.Label_rawinfo.config(text="RAW using embedded")
         # the base image changed (embedded/full): restart the edit history for the new base
         self.UR.reset()
-        self.dict_processid_cropbox = {}
+        self.dict_processid_histobj = {}
         self.image_base = self.image
         self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
         self.UR.historize_process("open image")
-        self.dict_processid_cropbox[self.UR.get_processid_akt()] = None # None = full base image
+        self.dict_processid_histobj[self.UR.get_processid_akt()] = HistObj() # crop_box None = full base image
         self.endis_buttons()
         # Fit the image to the canvas so the visual difference between
         # embedded and full is immediately visible.
@@ -987,35 +998,53 @@ class MyFSImage:
         if x1 == 0 and y1 == 0 and x2 == w and y2 == h: # full image, nothing changed
             return
         # absolute crop box relative to image_base (crops are cumulative)
-        prev = self.dict_processid_cropbox.get(self.UR.get_processid_akt())
-        if prev is None:
+        prev_h = self.dict_processid_histobj.get(self.UR.get_processid_akt())
+        prev_box = prev_h.crop_box if prev_h is not None else None
+        if prev_box is None:
             new_box = (x1, y1, x2, y2)
         else:
-            new_box = (prev[0] + x1, prev[1] + y1, prev[0] + x2, prev[1] + y2)
+            new_box = (prev_box[0] + x1, prev_box[1] + y1, prev_box[0] + x2, prev_box[1] + y2)
         self.image = self.image.crop((x1, y1, x2, y2))
         # the section covers the whole cropped image again
         self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
         # show the cropped result fitted to the canvas (image_zoom also redraws the rect/handles)
         self._zoom_mode = "fit"
         self.image_zoom(0)
+        new_h = self._copy_histobj(prev_h)
+        new_h.crop_box = new_box
+        new_h.text = "crop image"
         self.UR.historize_process("crop image")
-        self.dict_processid_cropbox[self.UR.get_processid_akt()] = new_box
+        self.dict_processid_histobj[self.UR.get_processid_akt()] = new_h
         self.endis_buttons()
 
-    def _apply_process_id(self, process_id):
-        """Restore the image of a history process id (crop box relative to image_base)."""
-        if self.image_base is None:
+    def _copy_histobj(self, h):
+        # copy all fields of a HistObj so future image parameters are included automatically
+        if h is None:
+            return HistObj()
+        new = HistObj()
+        for key, value in vars(h).items():
+            setattr(new, key, value)
+        return new
+
+    def _render_histobj(self, h):
+        """Build self.image from image_base according to the HistObj (crop, later image parameters)."""
+        if self.image_base is None or h is None:
             return
-        box = self.dict_processid_cropbox.get(process_id)
-        if box is None: # None = full base image
-            self.image = self.image_base.copy()
-        else:
-            self.image = self.image_base.crop(box)
-        # the section covers the whole restored image again
+        img = self.image_base.copy()
+        if h.crop_box is not None:
+            img = img.crop(h.crop_box)
+        # future: apply contrast / brightness / further image parameters from h here
+        self.image = img
+        # the section covers the whole rendered image again
         self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
         self._zoom_mode = "fit"
         self.image_zoom(0)
         self.endis_buttons()
+
+    def _apply_process_id(self, process_id):
+        """Restore the image state of a history process id."""
+        h = self.dict_processid_histobj.get(process_id)
+        self._render_histobj(h)
 
     def process_undo(self, event = None):
         rc, p_now, p_before = self.UR.process_undo()
@@ -1108,7 +1137,7 @@ class MyFSImage:
                 setattr(self, attr, None)
         self.image = None
         self.image_base = None
-        self.dict_processid_cropbox = {}
+        self.dict_processid_histobj = {}
 
     # ------------------------------------------------------------------
     # Mouse wheel zoom
