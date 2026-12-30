@@ -461,8 +461,24 @@ class MyFSImage:
 
     def activate(self):
         self.root.deiconify()
+        self.root.update_idletasks()
         self.root.lift()
         self.root.focus_force()
+        # Windows may keep the active owner window in front; briefly force topmost and re-assert afterwards
+        try:
+            self.root.attributes("-topmost", True)
+            self.root.after(100, self._finish_activate)
+        except Exception:
+            pass
+
+    def _finish_activate(self):
+        try:
+            if self.root.winfo_exists():
+                self.root.attributes("-topmost", False)
+                self.root.lift()
+                self.root.focus_force()
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------
     # Resize handling

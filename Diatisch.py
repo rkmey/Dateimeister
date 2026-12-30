@@ -912,8 +912,8 @@ class Diatisch:
         self.root.bind("<ButtonRelease-1>", self.drop)
         
         # bind double click to show FSImage
-        self.source_canvas.bind("<Double-Button-1>", self.canvas_image_source_show)
-        self.target_canvas.bind("<Double-Button-1>", self.canvas_image_target_show)
+        self.source_canvas.bind("<Double-Button-1>", self.canvas_double_source)
+        self.target_canvas.bind("<Double-Button-1>", self.canvas_double_target)
 
 
         # tooltips, context-menu
@@ -952,6 +952,7 @@ class Diatisch:
 
         self.event_source = None
         self.event_target = None
+        self._pending_fsimage_activate = None # FSImage to activate after drop() finished
 
         # Create the context menues
         self.context_menu_source = tk.Menu(self.source_canvas, tearoff=0)
@@ -1310,7 +1311,7 @@ class Diatisch:
             debug = self.debug,
             action_event = "FSActionEvent" # the button (Copy / Delete) fires this event, see on_fsimage_action
         )
-        fsimage.root.lift()
+        fsimage.activate()
         return fsimage
 
     def xupdate_combobox_camera(self):
@@ -2115,6 +2116,11 @@ class Diatisch:
         print("Return on source vanvas") if self.debug else True
         if self.get_num_selected(self.list_source_images) == 1:
             self.canvas_image_source_show(event)
+    def canvas_double_source(self, event):
+        # double click opens FSImage; activate it after drop() finished (drop calls focus_set on the canvas)
+        fs_image = self.canvas_image_source_show(event)
+        if fs_image is not None:
+            self._pending_fsimage_activate = fs_image
     def canvas_image_source_event(self):
         #print("Context menu show") if self.debug else True
         self.canvas_image_source_show(self.event_source)
@@ -2130,15 +2136,24 @@ class Diatisch:
             file     = img.get_filename()
             if file in self.dict_file_FSImage_source: #dont display twice
                 print ("FSImage Source exists for file: " + file) if self.debug else True
+                fs_image = self.dict_file_FSImage_source[file]
+                fs_image.activate()
             else:
                 fs_image = self.create_fsimage("Source", img, file)
                 self.dict_file_FSImage_source[file] = fs_image
                 self.historize_process(_("show source FSImage {file}").format(file = file))
+            return fs_image
+        return None
 
     def canvas_focus_target(self, event):
         print("Return on target vanvas") if self.debug else True
         if self.get_num_selected(self.list_target_images) == 1:
             self.canvas_image_target_show(event)
+    def canvas_double_target(self, event):
+        # double click opens FSImage; activate it after drop() finished (drop calls focus_set on the canvas)
+        fs_image = self.canvas_image_target_show(event)
+        if fs_image is not None:
+            self._pending_fsimage_activate = fs_image
     def canvas_image_target_event(self):
         #print("Context menu show") if self.debug else True
         self.canvas_image_target_show(self.event_target)
@@ -2154,10 +2169,14 @@ class Diatisch:
             file     = img.get_filename()
             if file in self.dict_file_FSImage_target: #dont display twice
                 print ("FSImage Target exists for file: " + file) if self.debug else True
+                fs_image = self.dict_file_FSImage_target[file]
+                fs_image.activate()
             else:
                 fs_image = self.create_fsimage("Target", img, file)
                 self.dict_file_FSImage_target[file] = fs_image
                 self.historize_process(_("show target FSImage {file}").format(file = file))
+            return fs_image
+        return None
 
     def start_drag(self, event):
         # as we have a transaction of 2 steps (press / release) we have to keep the change attributes as member variables
@@ -2799,6 +2818,11 @@ class Diatisch:
         self.drag_started_in = ""
         self.extend_selection = None
         self.extend_direction = ""
+        # activate a FSImage opened by double click now, after all focus_set calls in drop finished
+        if self._pending_fsimage_activate is not None:
+            fs_image = self._pending_fsimage_activate
+            self._pending_fsimage_activate = None
+            self.root.after_idle(fs_image.activate)
 
     def update_target_canvas(self, event, dict_images, target_rect, proctype):
         old_list_target_filenames = [] # for checking if list is changed
