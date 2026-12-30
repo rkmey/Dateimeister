@@ -61,6 +61,8 @@ class HistObj:
     def __init__(self):
         # absolute crop box relative to image_base, None = full base image
         self.crop_box = None
+        # section frame geometry relative to the displayed image
+        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
         # image parameters (defaults = unchanged); contrast/brightness follow later
         self.contrast = None
         self.brightness = None
@@ -97,6 +99,9 @@ class MyFSImage:
         # variables for image processing ("edit")
         self.edit_section = False
         self.drag_handle = None # edge flags of the handle currently dragged with the mouse
+        self.drag_move = False # True when the whole section frame is moved with the mouse
+        self.drag_offset = (0.0, 0.0) # pointer offset from the frame top-left while moving
+        self.drag_press_rel_rect = None # frame geometry at mouse press, to detect changes on release
         self.UR = UR.Undo_Redo_FSImage(self.debug)
         self.dict_processid_histobj = {} # process id -> HistObj snapshot of the image edit state
 
@@ -239,6 +244,14 @@ class MyFSImage:
           "WIDGET": tk.Button, "VAR": "Button_redo", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
           "ANCHOR": "START", "CALLBACK": self.process_redo,
           "TEXT": "Redo", "STATE": tk.DISABLED, "TT": "redo the last image edit", "FONT": self.text_font}
+        dict_widgets["5"] = {
+          "WIDGET": tk.Button, "VAR": "Button_apply", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
+          "ANCHOR": "START", "CALLBACK": self.apply_section_handler,
+          "TEXT": "apply section", "STATE": tk.ACTIVE, "TT": "apply the marked section", "FONT": self.text_font}
+        dict_widgets["6"] = {
+          "WIDGET": tk.Button, "VAR": "Button_original", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
+          "ANCHOR": "START", "CALLBACK": self.show_original_handler,
+          "TEXT": "Show Original", "STATE": tk.ACTIVE, "TT": "show the original image", "FONT": self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_edit, "HORIZONTAL", font=self.text_font, bgcolor=tools._bgcolor)
         self.endis_buttons()
 
@@ -641,7 +654,7 @@ class MyFSImage:
                              rely=overlay_rely,
                              relheight=overlay_height,
                              relwidth=total_width / 2)
-        self.frame_edit.place(in_=self.frame_canvas, relx = 0.0, rely = .9, relheight = .05, relwidth = .1)
+        self.frame_edit.place(in_=self.frame_canvas, relx = 0.0, rely = .9, relheight = .03, relwidth = .5)
         self.frame_1_1.lift()
         self.frame_1_2.lift()
         self.frame_edit.lift()
@@ -871,7 +884,24 @@ class MyFSImage:
             self.f.delete(self.tag_rect_section)
             self.f.delete(self.tag_rect_handle)
             self.drag_handle = None
+            self.drag_move = False
+            self.drag_offset = (0.0, 0.0)
+            self.drag_press_rel_rect = None
             self.edit_section = False
+
+    def apply_section_handler(self, event = None):
+        # apply the marked section: crop the image to the frame and show the cropped result
+        if not self.edit_section:
+            return
+        self._apply_section_crop()
+
+    def show_original_handler(self, event = None):
+        # restore the original image (initial state) and store it as a history state
+        new_h = HistObj()
+        new_h.text = "show original"
+        self.UR.historize_process("show original")
+        self.dict_processid_histobj[self.UR.get_processid_akt()] = new_h
+        self._render_histobj(new_h)
 
     def _image_bbox(self):
         # canvas bbox of the displayed image; the section rectangle is relative to the image
@@ -930,14 +960,23 @@ class MyFSImage:
                 return (left, right, top, bottom)
         return None
 
-    # check if mouse is within rect and on the edge and within handle
+    # True if the canvas point (cx, cy) lies inside the section rectangle
+    def _inside_rect(self, cx, cy):
+        coords = self.f.coords(self.tag_rect_section)
+        if len(coords) != 4: # no rect
+            return False
+        x1, y1, x2, y2 = coords
+        return x1 <= cx <= x2 and y1 <= cy <= y2
+
+    # show hand cursor over handles and inside the frame (frame can be moved)
     def check_mouse(self, event):
-        if self.drag_handle is not None: # dragging: keep cursor
+        if self.drag_handle is not None or self.drag_move: # dragging: keep cursor
             return
         x = self.f.canvasx(event.x)
         y = self.f.canvasy(event.y)
         on_handle = self._handle_at(x, y) is not None
-        self.f.config(cursor="hand2" if on_handle else "")
+        inside = self._inside_rect(x, y)
+        self.f.config(cursor="hand2" if (on_handle or inside) else "")
 
     def on_rect_button_press(self, event):
         if not self.edit_section:
@@ -945,9 +984,18 @@ class MyFSImage:
         cx = self.f.canvasx(event.x)
         cy = self.f.canvasy(event.y)
         self.drag_handle = self._handle_at(cx, cy)
+        self.drag_move = False
+        self.drag_press_rel_rect = None
+        if self.drag_handle is None and self._inside_rect(cx, cy):
+            # click inside the frame (not on a handle): start moving the whole frame
+            coords = self.f.coords(self.tag_rect_section)
+            self.drag_move = True
+            self.drag_offset = (cx - coords[0], cy - coords[1])
+        if self.drag_handle is not None or self.drag_move:
+            self.drag_press_rel_rect = self.rel_rect_section
 
     def on_rect_drag_motion(self, event):
-        if self.drag_handle is None:
+        if self.drag_handle is None and not self.drag_move:
             return
         cx = self.f.canvasx(event.x)
         cy = self.f.canvasy(event.y)
@@ -965,15 +1013,89 @@ class MyFSImage:
         ymin = iy1 + self.lw
         ymax = iy2 - self.lw
         min_size = 2 * self.lw
-        left, right, top, bottom = self.drag_handle
-        if left:
-            x1 = max(xmin, min(cx, x2 - min_size))
-        if right:
-            x2 = min(xmax, max(cx, x1 + min_size))
-        if top:
-            y1 = max(ymin, min(cy, y2 - min_size))
-        if bottom:
-            y2 = min(ymax, max(cy, y1 + min_size))
+        if self.drag_move:
+            # move the whole frame without changing its size, clamped to the image bounds
+            w = x2 - x1
+            h = y2 - y1
+            nx1 = max(xmin, min(cx - self.drag_offset[0], xmax - w))
+            ny1 = max(ymin, min(cy - self.drag_offset[1], ymax - h))
+            x1, y1, x2, y2 = nx1, ny1, nx1 + w, ny1 + h
+        else:
+            left, right, top, bottom = self.drag_handle
+            ctrl = bool(event.state & 0x4) # Control pressed: keep the image aspect ratio
+            if ctrl:
+                aspect = self.image.size[0] / self.image.size[1] if self.image.size[1] > 0 else 1.0
+                if (left or right) and (top or bottom): # corner handle: anchor opposite corner
+                    ax = x2 if left else x1
+                    ay = y2 if top else y1
+                    width = max(abs(cx - ax), abs(cy - ay) * aspect, min_size)
+                    max_w = (ax - xmin) if left else (xmax - ax)
+                    max_h = (ay - ymin) if top else (ymax - ay)
+                    if max_w <= 0 or max_h <= 0:
+                        return
+                    width = min(width, max_w, max_h * aspect)
+                    if width < min_size:
+                        width = min(min_size, max_w, max_h * aspect)
+                    if width <= 0:
+                        return
+                    height = width / aspect
+                    if left:
+                        x1 = ax - width
+                    else:
+                        x2 = ax + width
+                    if top:
+                        y1 = ay - height
+                    else:
+                        y2 = ay + height
+                elif left or right: # horizontal edge handle: keep vertical center
+                    ax = x2 if left else x1
+                    width = max(abs(cx - ax), min_size)
+                    cy_mid = (y1 + y2) / 2
+                    max_w = (ax - xmin) if left else (xmax - ax)
+                    max_h = 2 * min(cy_mid - ymin, ymax - cy_mid)
+                    if max_w <= 0 or max_h <= 0:
+                        return
+                    width = min(width, max_w, max_h * aspect)
+                    if width < min_size:
+                        width = min(min_size, max_w, max_h * aspect)
+                    if width <= 0:
+                        return
+                    height = width / aspect
+                    if left:
+                        x1 = ax - width
+                    else:
+                        x2 = ax + width
+                    y1 = cy_mid - height / 2
+                    y2 = cy_mid + height / 2
+                else: # vertical edge handle: keep horizontal center
+                    ay = y2 if top else y1
+                    height = max(abs(cy - ay), min_size)
+                    cx_mid = (x1 + x2) / 2
+                    max_h = (ay - ymin) if top else (ymax - ay)
+                    max_w = 2 * min(cx_mid - xmin, xmax - cx_mid)
+                    if max_h <= 0 or max_w <= 0:
+                        return
+                    height = min(height, max_h, max_w / aspect)
+                    if height < min_size:
+                        height = min(min_size, max_h, max_w / aspect)
+                    if height <= 0:
+                        return
+                    width = height * aspect
+                    if top:
+                        y1 = ay - height
+                    else:
+                        y2 = ay + height
+                    x1 = cx_mid - width / 2
+                    x2 = cx_mid + width / 2
+            else:
+                if left:
+                    x1 = max(xmin, min(cx, x2 - min_size))
+                if right:
+                    x2 = min(xmax, max(cx, x1 + min_size))
+                if top:
+                    y1 = max(ymin, min(cy, y2 - min_size))
+                if bottom:
+                    y2 = min(ymax, max(cy, y1 + min_size))
         # store the relative coordinates (inverse of _rect_section) and redraw rect + handles
         self.rel_rect_section = (
             (x1 - ix1 - self.lw) / iw,
@@ -984,8 +1106,8 @@ class MyFSImage:
         self._rect_section(False)
 
     def _apply_section_crop(self):
-        # crop self.image to the marked section when the mouse button is released;
-        # rel_rect_section is relative to the image, further drags crop cumulatively
+        # crop self.image to the marked section (called by the apply section button);
+        # rel_rect_section is relative to the image, further applies crop cumulatively
         if self.image is None:
             return
         w, h = self.image.size
@@ -1012,6 +1134,7 @@ class MyFSImage:
         self.image_zoom(0)
         new_h = self._copy_histobj(prev_h)
         new_h.crop_box = new_box
+        new_h.rel_rect_section = (0.0, 0.0, 1.0, 1.0) # the cropped image is fully covered by the frame
         new_h.text = "crop image"
         self.UR.historize_process("crop image")
         self.dict_processid_histobj[self.UR.get_processid_akt()] = new_h
@@ -1035,8 +1158,8 @@ class MyFSImage:
             img = img.crop(h.crop_box)
         # future: apply contrast / brightness / further image parameters from h here
         self.image = img
-        # the section covers the whole rendered image again
-        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
+        # restore the section frame geometry stored in the snapshot (set before image_zoom redraws it)
+        self.rel_rect_section = getattr(h, "rel_rect_section", (0.0, 0.0, 1.0, 1.0))
         self._zoom_mode = "fit"
         self.image_zoom(0)
         self.endis_buttons()
@@ -1068,13 +1191,27 @@ class MyFSImage:
         if hasattr(self, "Button_redo"):
             self.Button_redo.config(state=tk.NORMAL if rc_redo else tk.DISABLED)
 
+    def _historize_section_change(self, text):
+        # one history entry per frame drag (mouse press .. release) if the frame geometry changed
+        prev_h = self.dict_processid_histobj.get(self.UR.get_processid_akt())
+        new_h = self._copy_histobj(prev_h)
+        new_h.rel_rect_section = self.rel_rect_section
+        new_h.text = text
+        self.UR.historize_process(text)
+        self.dict_processid_histobj[self.UR.get_processid_akt()] = new_h
+        self.endis_buttons()
+
     def on_rect_button_release(self, event):
-        if self.drag_handle is None:
+        if self.drag_handle is None and not self.drag_move:
             return
+        was_move = self.drag_move
         self.drag_handle = None
+        self.drag_move = False
         self.f.config(cursor="")
-        # cropped preview: show the marked section after the drag
-        self._apply_section_crop()
+        # historize the frame change (move or resize); image is cropped only by the apply section button
+        if self.drag_press_rel_rect is not None and self.rel_rect_section != self.drag_press_rel_rect:
+            self._historize_section_change("move section" if was_move else "resize section")
+        self.drag_press_rel_rect = None
             
 
 
