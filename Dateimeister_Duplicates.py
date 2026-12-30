@@ -363,6 +363,7 @@ class MyDuplicates:
                         str_exclude = "Exclude",
                         str_included = "Included",
                         str_excluded = "Excluded",
+                        dict_modified_images = getattr(self.caller, "dict_modified_images", None),
                         debug = self.debug
                     )
 

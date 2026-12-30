@@ -493,6 +493,7 @@ class Diatisch:
         self.image_files = []
         self.dict_file_FSImage_source = {} # dict for keeping track of FS Images
         self.dict_file_FSImage_target = {} # dict for keeping track of FS Images
+        self.dict_modified_images = {} # imagetype -> original path -> [saved modified paths]
         self.sort_method = 0
         # print
         self.printer = None
@@ -1305,6 +1306,7 @@ class Diatisch:
             str_exclude = text,
             str_included = "",
             str_excluded = "",
+            dict_modified_images = self.dict_modified_images,
             debug = self.debug,
             action_event = "FSActionEvent" # the button (Copy / Delete) fires this event, see on_fsimage_action
         )

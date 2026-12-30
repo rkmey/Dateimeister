@@ -248,6 +248,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 
         self.dict_templates = {}
         self.dict_file_image = {}
+        self.dict_modified_images = {} # imagetype -> original path -> [saved modified paths]
         self.dict_visible_id_thumbnail_video = {} # holds all visible videos, initially and after scrolling, key: canvas_id, value: thumbnail
         # initialize the event handler which we use for communication between windows (include / exclude)
         if not Globals.eventManager:
@@ -3628,6 +3629,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                         str_exclude = _("Exclude"),
                         str_included = _("Included"),
                         str_excluded = _("Excluded"),
+                        dict_modified_images = self.dict_modified_images,
                         debug = self.debug
                     )
 
@@ -4545,4 +4547,4 @@ if __name__ == '__main__':
     app = Dateimeister_support(root, debug)
     root.mainloop()
     
-    
+    

@@ -83,7 +83,8 @@ class MyFSImage:
         str_included: str = None,
         str_excluded: str = None,
         debug: bool = False,
-        action_event: str = None  # name of an event; if set, the button fires it instead of toggling INCLUDE / EXCLUDE
+        action_event: str = None,  # name of an event; if set, the button fires it instead of toggling INCLUDE / EXCLUDE
+        dict_modified_images: dict = None  # caller-owned dict: imagetype -> original path -> [saved modified paths]
     ):
 
         self.caller = caller
@@ -95,6 +96,7 @@ class MyFSImage:
         self.debug = debug
         self.file = file
         self.action_event = action_event
+        self.dict_modified_images = dict_modified_images if dict_modified_images is not None else {}
         
         # variables for image processing ("edit")
         self.edit_section = False
@@ -157,10 +159,14 @@ class MyFSImage:
         else:
             self.image = Image.open(file)
 
+        # image type captured for the modified-images dict key (RAW includes the USE_JPEG fallback)
+        self.imagetype = "RAW" if self.is_raw else (process_type or "")
+
         # base image for the edit history (undo / redo apply the HistObj snapshots to it)
         self.image_base = self.image
         self.UR.historize_process("open image")
         self.dict_processid_histobj[self.UR.get_processid_akt()] = HistObj() # crop_box None = full base image
+        self.histobj_saved = HistObj() # last saved/original image state (dirty check)
 
         # Create secondary (or popup) window.
         self.root = tk.Toplevel()
@@ -382,6 +388,17 @@ class MyFSImage:
         # keyboard shortcuts for the crop history (root is this window's Toplevel, bindings die with it)
         self.root.bind("<Control-z>", self.process_undo)
         self.root.bind("<Control-y>", self.process_redo)
+        # Menu bar: save modified image as... / exit
+        self.menubar = tk.Menu(self.root)
+        self.filemenu = tk.Menu(self.menubar, tearoff=0)
+        self.filemenu.add_command(label="Save modified image as...", command=self.save_modified_image_handler)
+        self.menuitem_save_as_index = self.filemenu.index("end")
+        self.filemenu.entryconfig(self.menuitem_save_as_index, state=tk.DISABLED)
+        self.filemenu.add_separator()
+        self.filemenu.add_command(label="Exit", command=self.close_handler)
+        self.menubar.add_cascade(label="File", menu=self.filemenu)
+        self.root.config(menu=self.menubar)
+        self.endis_buttons()
 
         self.root.title(str_title_prefix + file)
         self.show_all_meta = False
@@ -759,6 +776,68 @@ class MyFSImage:
             PrintRequestEvent(filename, self)
         )
 
+    def save_modified_image_handler(self, event = None):
+        """Save the modified image as a new file (Save modified image as...).
+
+        Returns True when the image was saved, False when canceled or failed.
+        RAW images are saved as TIFF because camera RAW cannot be written back.
+        All saved files are recorded in self.dict_modified_images (imagetype -> original path -> [saved paths]).
+        """
+        if self.image is None or not self._is_image_modified():
+            return False
+
+        # suggested file name: <stem>_<running number><ext>, e.g. Bild.jpeg -> Bild_001.jpeg
+        stem, ext = os.path.splitext(os.path.basename(self.file))
+        if self.is_raw:
+            ext = ".tif" # camera RAW is read-only, save the processed image as lossless TIFF
+        elif not ext:
+            ext = ".png"
+        number = len(self.dict_modified_images.get(self.imagetype, {}).get(self.file, [])) + 1
+        suggested = f"{stem}_{number:03d}{ext}"
+
+        # start in the configured temp files directory (absolute path = datadir + temp_files_subdir)
+        initialdir = getattr(Globals, "temp_files_path", None)
+        if not initialdir:
+            initialdir = os.path.join(getattr(Globals, "datadir", ""), getattr(Globals, "temp_files_subdir", "daten/temp"))
+        try:
+            os.makedirs(initialdir, exist_ok=True)
+        except Exception:
+            pass
+
+        filetypes = [(f"{ext.lstrip('.').upper()} files", f"*{ext}"), ("All files", "*.*")]
+        path = fd.asksaveasfilename(
+            parent = self.root,
+            initialdir = initialdir,
+            initialfile = suggested,
+            defaultextension = ext,
+            filetypes = filetypes,
+        )
+        if not path:
+            return False
+
+        busy = tools.BusyDialog(self.root, title="Image is being saved...")
+        try:
+            busy.update_progress(0, 1)
+            if self.is_raw:
+                self.image.save(path, format="TIFF")
+            else:
+                img = self.image
+                if os.path.splitext(path)[1].lower() in (".jpg", ".jpeg") and img.mode not in ("RGB", "L"):
+                    img = img.convert("RGB")
+                img.save(path)
+            busy.update_progress(1, 1)
+        except Exception as e:
+            messagebox.showerror("Save failed", f"{self.file}\n\n{e}", parent=self.root)
+            return False
+        finally:
+            busy.close()
+
+        saved_path = os.path.abspath(path)
+        self.dict_modified_images.setdefault(self.imagetype, {}).setdefault(self.file, []).append(saved_path)
+        self.histobj_saved = self._copy_histobj(self._current_histobj())
+        self.endis_buttons()
+        return True
+
     def on_button_raw(self):
         """Toggle button for RAW images.
 
@@ -794,6 +873,7 @@ class MyFSImage:
         self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
         self.UR.historize_process("open image")
         self.dict_processid_histobj[self.UR.get_processid_akt()] = HistObj() # crop_box None = full base image
+        self.histobj_saved = HistObj() # the new base image is unmodified
         self.endis_buttons()
         # Fit the image to the canvas so the visual difference between
         # embedded and full is immediately visible.
@@ -1183,13 +1263,37 @@ class MyFSImage:
         self._apply_process_id(p_now)
         return "break"
 
+    def _current_histobj(self):
+        # the HistObj of the currently active process id
+        return self.dict_processid_histobj.get(self.UR.get_processid_akt())
+
+    def _is_image_modified(self):
+        """True if the current image state differs from the last saved/original state."""
+        cur = self._current_histobj()
+        saved = getattr(self, "histobj_saved", None)
+        if cur is None or saved is None:
+            return False
+        # compare only fields that change the image content (frame geometry and text are not saved)
+        skip = ("rel_rect_section", "text")
+        for key in set(vars(cur)) | set(vars(saved)):
+            if key in skip:
+                continue
+            if getattr(cur, key, None) != getattr(saved, key, None):
+                return True
+        return False
+
     def endis_buttons(self):
-        """Enable / disable undo and redo buttons depending on the history state."""
+        """Enable / disable undo and redo buttons (and the save menu item) depending on state."""
         rc_undo, rc_redo = self.UR.endis_buttons()
         if hasattr(self, "Button_undo"):
             self.Button_undo.config(state=tk.NORMAL if rc_undo else tk.DISABLED)
         if hasattr(self, "Button_redo"):
             self.Button_redo.config(state=tk.NORMAL if rc_redo else tk.DISABLED)
+        if hasattr(self, "filemenu") and hasattr(self, "menuitem_save_as_index"):
+            self.filemenu.entryconfig(
+                self.menuitem_save_as_index,
+                state=tk.NORMAL if self._is_image_modified() else tk.DISABLED,
+            )
 
     def _historize_section_change(self, text):
         # one history entry per frame drag (mouse press .. release) if the frame geometry changed
@@ -1239,6 +1343,18 @@ class MyFSImage:
 
     def close_handler(self):
         """Unbind events, fire ClosingEvent, destroy the window."""
+        # ask about unsaved image changes before closing (yes = save, no = discard, cancel = keep open)
+        if self._is_image_modified():
+            answer = messagebox.askyesnocancel(
+                "Unsaved changes",
+                f"{self.file}\n\nThe image has unsaved changes. Save them before closing?",
+                parent=self.root,
+            )
+            if answer is None: # cancel: keep the window open
+                return
+            if answer is True: # save before closing
+                if not self.save_modified_image_handler():
+                    return
         # Cancel fullscreen timers so nothing fires after destroy.
         if self._hide_timer_id:
             try:
