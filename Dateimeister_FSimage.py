@@ -37,6 +37,7 @@ from typing import Callable
 from itertools import product
 
 import tools
+import Undo_Redo as UR
 import dateimeister_video as DV
 import Tooltip as TT
 
@@ -84,6 +85,9 @@ class MyFSImage:
         
         # variables for image processing ("edit")
         self.edit_section = False
+        self.drag_handle = None # edge flags of the handle currently dragged with the mouse
+        self.UR = UR.Undo_Redo_FSImage(self.debug)
+        self.dict_processid_cropbox = {} # process id -> absolute crop box relative to image_base (None = full image)
 
 
         # ------------------------------------------------------------------
@@ -136,6 +140,11 @@ class MyFSImage:
             self.raw_mode = "embedded"
         else:
             self.image = Image.open(file)
+
+        # base image for the edit history (undo / redo crop boxes are relative to it)
+        self.image_base = self.image
+        self.UR.historize_process("open image")
+        self.dict_processid_cropbox[self.UR.get_processid_akt()] = None # None = full base image
 
         # Create secondary (or popup) window.
         self.root = tk.Toplevel()
@@ -211,7 +220,16 @@ class MyFSImage:
           "WIDGET": tk.Button, "VAR": "Button_size", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
           "ANCHOR": "START", "CALLBACK": self.edit_section_handler,
           "TEXT": "Edit section ON", "STATE": tk.ACTIVE, "TT": "change section", "FONT": self.text_font}
+        dict_widgets["3"] = {
+          "WIDGET": tk.Button, "VAR": "Button_undo", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
+          "ANCHOR": "START", "CALLBACK": self.process_undo,
+          "TEXT": "Undo", "STATE": tk.DISABLED, "TT": "undo the last image edit", "FONT": self.text_font}
+        dict_widgets["4"] = {
+          "WIDGET": tk.Button, "VAR": "Button_redo", "OFFSET": 0.00, "RELH": relh_button, "RELW": relw_button,
+          "ANCHOR": "START", "CALLBACK": self.process_redo,
+          "TEXT": "Redo", "STATE": tk.DISABLED, "TT": "redo the last image edit", "FONT": self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_edit, "HORIZONTAL", font=self.text_font, bgcolor=tools._bgcolor)
+        self.endis_buttons()
 
         relw_button = .975
         # For RAW we need space for one extra button and one extra label.
@@ -293,16 +311,20 @@ class MyFSImage:
         self.f.configure(selectbackground="#c4c4c4")
         self.f.configure(selectforeground="black")
         self.f.bind("<Configure>", self.on_canvas_resize)
+        self.f.bind("<Motion>", self.check_mouse)
+        self.f.bind("<ButtonPress-1>", self.on_rect_button_press)
+        self.f.bind("<B1-Motion>", self.on_rect_drag_motion)
+        self.f.bind("<ButtonRelease-1>", self.on_rect_button_release)
         
         # tag line width(lw) and rel. coordinates for section rect
         self.tag_rect_section = "rect_section"
         self.tag_rect_handle  = "rect_handle"
         self.lw = 6
-        self.rel_rect_section = (0.0, 0.0, 1.0, 1,0)
+        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
 
         # number of "handles" for rect_section, normally 3
         self.rect_section_num_x = 3
-        self.rect_section_num_y = 7
+        self.rect_section_num_y = 3
 
 
         # canvas scrollbars
@@ -333,6 +355,9 @@ class MyFSImage:
         # Mouse wheel and window close handler.
         self.f.bind("<MouseWheel>", self.mousewheel_handler)
         self.root.protocol("WM_DELETE_WINDOW", self.close_handler)
+        # keyboard shortcuts for the crop history (root is this window's Toplevel, bindings die with it)
+        self.root.bind("<Control-z>", self.process_undo)
+        self.root.bind("<Control-y>", self.process_redo)
 
         self.root.title(str_title_prefix + file)
         self.show_all_meta = False
@@ -458,7 +483,7 @@ class MyFSImage:
     """
     def on_canvas_resize(self, event):
         if self.edit_section:
-            self._rect_section(False, event.width, event.height) # false means only coordinates are adjusted.
+            self._rect_section(False) # false means only coordinates are adjusted.
 
 
     # ------------------------------------------------------------------
@@ -738,6 +763,14 @@ class MyFSImage:
             self.raw_mode = "embedded"
             self.Button_raw.config(text="raw full")
             self.Label_rawinfo.config(text="RAW using embedded")
+        # the base image changed (embedded/full): restart the edit history for the new base
+        self.UR.reset()
+        self.dict_processid_cropbox = {}
+        self.image_base = self.image
+        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
+        self.UR.historize_process("open image")
+        self.dict_processid_cropbox[self.UR.get_processid_akt()] = None # None = full base image
+        self.endis_buttons()
         # Fit the image to the canvas so the visual difference between
         # embedded and full is immediately visible.
         self._zoom_mode = "fit"
@@ -814,23 +847,40 @@ class MyFSImage:
     """
     def edit_section_handler(self):
         if not self.edit_section:
+            # fit the image first so that the complete section rect and all handles are visible
+            # (image_zoom must run while edit_section is still False: it would call _rect_section on a missing rect)
+            self._zoom_mode = "fit"
+            self.image_zoom(0)
             # draw the recr
-            self._rect_section(True, self.f.winfo_width(), self.f.winfo_height())
+            self._rect_section(True)
             self.Button_size.config(text = "Edit section OFF")
             self.edit_section = True
         else:     
             self.Button_size.config(text = "Edit section ON")
             self.f.delete(self.tag_rect_section)
             self.f.delete(self.tag_rect_handle)
+            self.drag_handle = None
             self.edit_section = False
 
-    def _rect_section(self, create:bool, w:int, h:int):
+    def _image_bbox(self):
+        # canvas bbox of the displayed image; the section rectangle is relative to the image
+        bbox = self.f.bbox(self.id) if getattr(self, "id", None) is not None else None
+        if not bbox: # fallback: visible canvas
+            bbox = (0, 0, self.f.winfo_width(), self.f.winfo_height())
+        return bbox
+
+    def _rect_section(self, create:bool):
+        ix1, iy1, ix2, iy2 = self._image_bbox()
+        iw = ix2 - ix1
+        ih = iy2 - iy1
+        if iw <= 2 * self.lw or ih <= 2 * self.lw: # image too small for a section rect
+            return
         if not create:
-            print(f"resize rect_section {w}, {h}") if self.debug else True
-        x1 = self.rel_rect_section[0] * w + self.lw
-        y1 = self.rel_rect_section[1] * h + self.lw
-        x2 = self.rel_rect_section[2] * w - self.lw
-        y2 = self.rel_rect_section[3] * h - self.lw
+            print(f"resize rect_section {iw}, {ih}") if self.debug else True
+        x1 = ix1 + self.rel_rect_section[0] * iw + self.lw
+        y1 = iy1 + self.rel_rect_section[1] * ih + self.lw
+        x2 = ix1 + self.rel_rect_section[2] * iw - self.lw
+        y2 = iy1 + self.rel_rect_section[3] * ih - self.lw
         if create: # create rect
             self.f.create_rectangle(x1, y1, x2, y2, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_section)
         else: # rect already exists, new coordinates
@@ -850,6 +900,153 @@ class MyFSImage:
                 # we always create the handles new because we dont want to manage the ids
                 self.f.create_oval(mx-r, my-r, mx+r, my+r, fill="", outline="yellow", width=self.lw, tags=self.tag_rect_handle)
 
+    # edge flags (left, right, top, bottom) of the handle under canvas point (cx, cy) or None
+    def _handle_at(self, cx, cy):
+        coords = self.f.coords(self.tag_rect_section)
+        if len(coords) != 4: # no rect
+            return None
+        x1, y1, x2, y2 = coords
+        for handle_id in self.f.find_withtag(self.tag_rect_handle):
+            hx1, hy1, hx2, hy2 = self.f.coords(handle_id)
+            mx = (hx1 + hx2) / 2
+            my = (hy1 + hy2) / 2
+            r = (hx2 - hx1) / 2
+            if (cx - mx)**2 + (cy - my)**2 <= r**2:
+                left   = abs(mx - x1) < 1
+                right  = abs(mx - x2) < 1
+                top    = abs(my - y1) < 1
+                bottom = abs(my - y2) < 1
+                return (left, right, top, bottom)
+        return None
+
+    # check if mouse is within rect and on the edge and within handle
+    def check_mouse(self, event):
+        if self.drag_handle is not None: # dragging: keep cursor
+            return
+        x = self.f.canvasx(event.x)
+        y = self.f.canvasy(event.y)
+        on_handle = self._handle_at(x, y) is not None
+        self.f.config(cursor="hand2" if on_handle else "")
+
+    def on_rect_button_press(self, event):
+        if not self.edit_section:
+            return
+        cx = self.f.canvasx(event.x)
+        cy = self.f.canvasy(event.y)
+        self.drag_handle = self._handle_at(cx, cy)
+
+    def on_rect_drag_motion(self, event):
+        if self.drag_handle is None:
+            return
+        cx = self.f.canvasx(event.x)
+        cy = self.f.canvasy(event.y)
+        coords = self.f.coords(self.tag_rect_section)
+        if len(coords) != 4:
+            return
+        x1, y1, x2, y2 = coords
+        ix1, iy1, ix2, iy2 = self._image_bbox()
+        iw = ix2 - ix1
+        ih = iy2 - iy1
+        if iw <= 0 or ih <= 0:
+            return
+        xmin = ix1 + self.lw
+        xmax = ix2 - self.lw
+        ymin = iy1 + self.lw
+        ymax = iy2 - self.lw
+        min_size = 2 * self.lw
+        left, right, top, bottom = self.drag_handle
+        if left:
+            x1 = max(xmin, min(cx, x2 - min_size))
+        if right:
+            x2 = min(xmax, max(cx, x1 + min_size))
+        if top:
+            y1 = max(ymin, min(cy, y2 - min_size))
+        if bottom:
+            y2 = min(ymax, max(cy, y1 + min_size))
+        # store the relative coordinates (inverse of _rect_section) and redraw rect + handles
+        self.rel_rect_section = (
+            (x1 - ix1 - self.lw) / iw,
+            (y1 - iy1 - self.lw) / ih,
+            (x2 - ix1 + self.lw) / iw,
+            (y2 - iy1 + self.lw) / ih,
+        )
+        self._rect_section(False)
+
+    def _apply_section_crop(self):
+        # crop self.image to the marked section when the mouse button is released;
+        # rel_rect_section is relative to the image, further drags crop cumulatively
+        if self.image is None:
+            return
+        w, h = self.image.size
+        x1 = max(0, int(round(self.rel_rect_section[0] * w)))
+        y1 = max(0, int(round(self.rel_rect_section[1] * h)))
+        x2 = min(w, int(round(self.rel_rect_section[2] * w)))
+        y2 = min(h, int(round(self.rel_rect_section[3] * h)))
+        if x2 <= x1 or y2 <= y1:
+            return
+        if x1 == 0 and y1 == 0 and x2 == w and y2 == h: # full image, nothing changed
+            return
+        # absolute crop box relative to image_base (crops are cumulative)
+        prev = self.dict_processid_cropbox.get(self.UR.get_processid_akt())
+        if prev is None:
+            new_box = (x1, y1, x2, y2)
+        else:
+            new_box = (prev[0] + x1, prev[1] + y1, prev[0] + x2, prev[1] + y2)
+        self.image = self.image.crop((x1, y1, x2, y2))
+        # the section covers the whole cropped image again
+        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
+        # show the cropped result fitted to the canvas (image_zoom also redraws the rect/handles)
+        self._zoom_mode = "fit"
+        self.image_zoom(0)
+        self.UR.historize_process("crop image")
+        self.dict_processid_cropbox[self.UR.get_processid_akt()] = new_box
+        self.endis_buttons()
+
+    def _apply_process_id(self, process_id):
+        """Restore the image of a history process id (crop box relative to image_base)."""
+        if self.image_base is None:
+            return
+        box = self.dict_processid_cropbox.get(process_id)
+        if box is None: # None = full base image
+            self.image = self.image_base.copy()
+        else:
+            self.image = self.image_base.crop(box)
+        # the section covers the whole restored image again
+        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
+        self._zoom_mode = "fit"
+        self.image_zoom(0)
+        self.endis_buttons()
+
+    def process_undo(self, event = None):
+        rc, p_now, p_before = self.UR.process_undo()
+        if not rc:
+            return "break"
+        self._apply_process_id(p_now)
+        return "break"
+
+    def process_redo(self, event = None):
+        rc, p_now, p_before = self.UR.process_redo()
+        if not rc:
+            return "break"
+        self._apply_process_id(p_now)
+        return "break"
+
+    def endis_buttons(self):
+        """Enable / disable undo and redo buttons depending on the history state."""
+        rc_undo, rc_redo = self.UR.endis_buttons()
+        if hasattr(self, "Button_undo"):
+            self.Button_undo.config(state=tk.NORMAL if rc_undo else tk.DISABLED)
+        if hasattr(self, "Button_redo"):
+            self.Button_redo.config(state=tk.NORMAL if rc_redo else tk.DISABLED)
+
+    def on_rect_button_release(self, event):
+        if self.drag_handle is None:
+            return
+        self.drag_handle = None
+        self.f.config(cursor="")
+        # cropped preview: show the marked section after the drag
+        self._apply_section_crop()
+            
 
 
     # ------------------------------------------------------------------
@@ -910,6 +1107,8 @@ class MyFSImage:
                     pass
                 setattr(self, attr, None)
         self.image = None
+        self.image_base = None
+        self.dict_processid_cropbox = {}
 
     # ------------------------------------------------------------------
     # Mouse wheel zoom
@@ -967,6 +1166,8 @@ class MyFSImage:
         self.f.tag_raise("text")
         self.f.tag_raise(self.tag_rect_section)
         self.f.tag_raise(self.tag_rect_handle)
+        if self.edit_section: # displayed image size changed (zoom/fit): keep the section rect relative to it
+            self._rect_section(False)
         self.f.update()
 
         if self.is_fullscreen:

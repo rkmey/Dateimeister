@@ -127,3 +127,17 @@ class Undo_Redo_Registry(Undo_Redo):
         self.stack_processids = [] # a new action invalidates the redo stack
         t = text if text else ""
         print (" Historize Registry: Processid_akt is now: {:d} text: {:s}".format(self.processid_akt, t)) if self.debug else True
+
+class Undo_Redo_FSImage(Undo_Redo):
+    # history of the image edits (crop) in MyFSImage; the client keeps the crop boxes per process id.
+    def __init__(self, debug):
+        super().__init__()
+        self.debug = debug
+
+    def historize_process(self, text = None):
+        self.processid_high += self.processid_incr
+        self.processid_akt = self.processid_high
+        self.list_processids.append(self.processid_akt)
+        self.stack_processids = [] # a new action invalidates the redo stack
+        t = text if text else ""
+        print (" Historize FSImage: Processid_akt is now: {:d} text: {:s}".format(self.processid_akt, t)) if self.debug else True
