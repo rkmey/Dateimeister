@@ -30,7 +30,7 @@ from tkinter import Menu
 from tkinter.font import Font
 from time import gmtime, strftime
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageEnhance, ImageTk
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -63,10 +63,21 @@ class HistObj:
         self.crop_box = None
         # section frame geometry relative to the displayed image
         self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
-        # image parameters (defaults = unchanged); contrast/brightness follow later
+        # image parameters (None = neutral/unchanged); see SLIDER_FIELDS for slider defaults
         self.contrast = None
         self.brightness = None
+        self.white_balance = None
+        self.saturation = None
         self.text = ""
+
+
+# (slider variable suffix, HistObj field name, neutral default value)
+SLIDER_FIELDS = (
+    ("brightness", "brightness", 0),
+    ("contrast", "contrast", 0),
+    ("white_balance", "white_balance", 0),
+    ("colour_saturation", "saturation", 100),
+)
 
 
 class MyFSImage:
@@ -104,6 +115,7 @@ class MyFSImage:
         self.drag_move = False # True when the whole section frame is moved with the mouse
         self.drag_offset = (0.0, 0.0) # pointer offset from the frame top-left while moving
         self.drag_press_rel_rect = None # frame geometry at mouse press, to detect changes on release
+        self._active_trough_scale = None # slider whose trough is currently dragged
         self.UR = UR.Undo_Redo_FSImage(self.debug)
         self.dict_processid_histobj = {} # process id -> HistObj snapshot of the image edit state
 
@@ -188,6 +200,7 @@ class MyFSImage:
         relw_frame_2      = (1 - relw_frame_canvas) - gap
         relh_1            = .3 - gap
         relh_2            = 1 - relh_1 - 4 * gap
+        relh_2_each       = (relh_2 - gap) / 2 # frame_2 and frame_edit_2 share this area equally
         self._relh_frame_edit = .05 # rel height of the frame that holds the controls to process image (size, contrast,...)
 
         # We store the layout parameters on self so we can restore them
@@ -198,7 +211,7 @@ class MyFSImage:
         self._relw_frame_1 = relw_frame_1
         self._relw_frame_2 = relw_frame_2
         self._relh_1 = relh_1
-        self._relh_2 = relh_2
+        self._relh_2_each = relh_2_each
 
         self.frame_canvas = tk.Frame(self.root)
         self.frame_canvas.place(relx=gap, rely=gap, relheight=self._relh_frame_canvas, relwidth=relw_frame_canvas)
@@ -226,10 +239,16 @@ class MyFSImage:
         self.frame_1_2.update()
 
         self.frame_2 = tk.Frame(self.root)
-        self.frame_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap, relheight=relh_2, relwidth=relw_frame_2 - 2 * gap)
+        self.frame_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap, relheight=relh_2_each, relwidth=relw_frame_2 - 2 * gap)
         self.frame_2.configure(relief='flat', background=tools._bgcolor)
         self.frame_2.configure(background=tools._bgcolor_dbg) if self.debug else True
         self.frame_2.update()
+
+        self.frame_edit_2 = tk.Frame(self.root)
+        self.frame_edit_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap + relh_2_each + gap, relheight=relh_2_each, relwidth=relw_frame_2 - 2 * gap)
+        self.frame_edit_2.configure(relief='flat', background=tools._bgcolor)
+        self.frame_edit_2.configure(background=tools._bgcolor_dbg) if self.debug else True
+        self.frame_edit_2.update()
 
         self.text_font = Font(family="Helvetica", size=6)
         relw_button = .15
@@ -260,6 +279,41 @@ class MyFSImage:
           "TEXT": "Show Original", "STATE": tk.ACTIVE, "TT": "show the original image", "FONT": self.text_font}
         tools.create_widgets_from_dict(dict_widgets, self.frame_edit, "HORIZONTAL", font=self.text_font, bgcolor=tools._bgcolor)
         self.endis_buttons()
+
+        # ------------------------------------------------------------------
+        # Image parameter sliders in frame_edit_2 (vertical)
+        # ------------------------------------------------------------------
+        slider_defs = (
+            ("brightness", -100, 100, 0),
+            ("contrast", -100, 100, 0),
+            ("white balance", -100, 100, 0),
+            ("colour saturation", 0, 200, 100),
+        )
+        self.dict_scale_edit = {}
+        for idx, (name, from_, to, default) in enumerate(slider_defs):
+            relx = idx * 0.25
+            attr = name.replace(" ", "_")
+            label = tk.Label(
+                self.frame_edit_2, text=name, font=self.text_font,
+                bg=tools._bgcolor, anchor="center",
+            )
+            label.place(relx=relx, rely=0.0, relheight=0.15, relwidth=0.25)
+            var = tk.IntVar(value=default)
+            # Tk vertical Scale places from_ at the top; swap so values rise upward
+            scale = tk.Scale(
+                self.frame_edit_2, from_=to, to=from_, orient=tk.VERTICAL,
+                resolution=1, showvalue=True, variable=var,
+                bg=tools._bgcolor, highlightthickness=0,
+                command=lambda val, n=name: self._on_slider_command(n, val),
+            )
+            scale.place(relx=relx, rely=0.15, relheight=0.85, relwidth=0.25)
+            scale.bind("<ButtonPress-1>", lambda event, s=scale, v=var: self._on_slider_press(event, s, v))
+            scale.bind("<Double-Button-1>", lambda event, s=scale, v=var, d=default: self._on_slider_double_click(event, s, v, d))
+            scale.bind("<ButtonRelease-1>", lambda event, s=scale: self._on_slider_release(event, s))
+            scale.bind("<B1-Motion>", lambda event, s=scale, v=var: self._on_slider_drag(event, s, v))
+            setattr(self, "var_" + attr, var)
+            setattr(self, "scale_" + attr, scale)
+            self.dict_scale_edit[name] = scale
 
         relw_button = .975
         # For RAW we need space for one extra button and one extra label.
@@ -560,6 +614,7 @@ class MyFSImage:
         self.frame_2.place_forget()
         self.frame_canvas.place(relx=0, rely=0, relheight=1.0, relwidth=1.0)
         self.frame_edit.place_forget()
+        self.frame_edit_2.place_forget()
 
         # In fullscreen the canvas must be really borderless and the
         # scrollbars must not eat any space. The user scrolls with the
@@ -602,6 +657,7 @@ class MyFSImage:
         self.frame_1_2.place_forget()
         self.frame_2.place_forget()
         self.frame_edit.place_forget()
+        self.frame_edit_2.place_forget()
 
         gap = self._gap
         relw_frame_canvas = self._relw_frame_canvas
@@ -609,13 +665,15 @@ class MyFSImage:
         relw_frame_1 = self._relw_frame_1
         relw_frame_2 = self._relw_frame_2
         relh_1 = self._relh_1
-        relh_2 = self._relh_2
+        relh_2_each = self._relh_2_each
 
         self.frame_canvas.place(relx=gap, rely=gap, relheight=relh_frame_canvas, relwidth=relw_frame_canvas)
         self.frame_1_1.place(relx=relw_frame_canvas + 2 * gap, rely=gap, relheight=relh_1, relwidth=relw_frame_1)
         self.frame_1_2.place(relx=relw_frame_canvas + relw_frame_1 + 3 * gap, rely=gap, relheight=relh_1, relwidth=relw_frame_1)
-        self.frame_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap, relheight=relh_2, relwidth=relw_frame_2 - 2 * gap)
+        self.frame_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap, relheight=relh_2_each, relwidth=relw_frame_2 - 2 * gap)
         self.frame_edit.place(relx=self._gap, rely=self._relh_frame_canvas + self._gap, relheight=self._relh_frame_edit - 2*self._gap, relwidth=self._relw_frame_canvas)
+        self.frame_edit_2.place(relx=relw_frame_canvas + 2 * gap, rely=relh_1 + 3 * gap + relh_2_each + gap, relheight=relh_2_each, relwidth=relw_frame_2 - 2 * gap)
+        self.root.config(menu=self.menubar) # restore the menu bar in the normal layout
 
         self._reapply_zoom()
 
@@ -674,6 +732,9 @@ class MyFSImage:
         overlay_rely = 0.02
         overlay_height = 0.30
 
+        # show the menu bar together with the overlay; it is hidden with the overlay again
+        self.root.config(menu=self.menubar)
+
         left = 1.0 - total_width - scrollbar_margin
 
         # Two frames side by side, each half of total_width.
@@ -687,10 +748,13 @@ class MyFSImage:
                              rely=overlay_rely,
                              relheight=overlay_height,
                              relwidth=total_width / 2)
-        self.frame_edit.place(in_=self.frame_canvas, relx = 0.0, rely = .9, relheight = .03, relwidth = .5)
+        edit_bottom = 0.99
+        self.frame_edit.place(in_=self.frame_canvas, relx=0.0, rely=edit_bottom - 0.04, relheight=0.04, relwidth=0.35)
+        self.frame_edit_2.place(in_=self.frame_canvas, relx=left, rely=edit_bottom - 0.40, relheight=0.40, relwidth=total_width)
         self.frame_1_1.lift()
         self.frame_1_2.lift()
         self.frame_edit.lift()
+        self.frame_edit_2.lift()
 
         # Restart the hide timer.
         if self._hide_timer_id:
@@ -704,6 +768,8 @@ class MyFSImage:
             self.frame_1_1.place_forget()
             self.frame_1_2.place_forget()
             self.frame_edit.place_forget()
+            self.frame_edit_2.place_forget()
+            self.root.config(menu="") # hide the menu bar with the overlay
 
     def _start_mouse_watch(self):
         """Watch the mouse position and show the controls on movement."""
@@ -850,7 +916,7 @@ class MyFSImage:
 
         saved_path = os.path.abspath(path)
         self.dict_modified_images.setdefault(self.imagetype, {}).setdefault(self.file, []).append(saved_path)
-        self.histobj_saved = self._copy_histobj(self._current_histobj())
+        self.histobj_saved = self._copy_histobj(self._effective_histobj())
         self.endis_buttons()
         return True
 
@@ -890,6 +956,7 @@ class MyFSImage:
         self.UR.historize_process("open image")
         self.dict_processid_histobj[self.UR.get_processid_akt()] = HistObj() # crop_box None = full base image
         self.histobj_saved = HistObj() # the new base image is unmodified
+        self._set_sliders_from_histobj(HistObj()) # reset sliders to neutral values
         self.endis_buttons()
         # Fit the image to the canvas so the visual difference between
         # embedded and full is immediately visible.
@@ -986,9 +1053,7 @@ class MyFSImage:
             self.edit_section = False
 
     def apply_section_handler(self, event = None):
-        # apply the marked section: crop the image to the frame and show the cropped result
-        if not self.edit_section:
-            return
+        # apply the marked section and/or slider parameters as one history entry
         self._apply_section_crop()
 
     def show_original_handler(self, event = None):
@@ -1202,38 +1267,48 @@ class MyFSImage:
         self._rect_section(False)
 
     def _apply_section_crop(self):
-        # crop self.image to the marked section (called by the apply section button);
-        # rel_rect_section is relative to the image, further applies crop cumulatively
+        # apply the marked section (crop, only if edit_section is active) and the slider parameters
+        # as ONE history entry; rel_rect_section is relative to the displayed image
         if self.image is None:
             return
-        w, h = self.image.size
-        x1 = max(0, int(round(self.rel_rect_section[0] * w)))
-        y1 = max(0, int(round(self.rel_rect_section[1] * h)))
-        x2 = min(w, int(round(self.rel_rect_section[2] * w)))
-        y2 = min(h, int(round(self.rel_rect_section[3] * h)))
-        if x2 <= x1 or y2 <= y1:
-            return
-        if x1 == 0 and y1 == 0 and x2 == w and y2 == h: # full image, nothing changed
-            return
-        # absolute crop box relative to image_base (crops are cumulative)
-        prev_h = self.dict_processid_histobj.get(self.UR.get_processid_akt())
-        prev_box = prev_h.crop_box if prev_h is not None else None
-        if prev_box is None:
-            new_box = (x1, y1, x2, y2)
-        else:
-            new_box = (prev_box[0] + x1, prev_box[1] + y1, prev_box[0] + x2, prev_box[1] + y2)
-        self.image = self.image.crop((x1, y1, x2, y2))
-        # the section covers the whole cropped image again
-        self.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
-        # show the cropped result fitted to the canvas (image_zoom also redraws the rect/handles)
+        prev_h = self._current_histobj()
+        new_h = self._copy_histobj(prev_h)
+        changed = False
+        crop_applied = False
+        if self.edit_section:
+            w, h = self.image.size
+            x1 = max(0, int(round(self.rel_rect_section[0] * w)))
+            y1 = max(0, int(round(self.rel_rect_section[1] * h)))
+            x2 = min(w, int(round(self.rel_rect_section[2] * w)))
+            y2 = min(h, int(round(self.rel_rect_section[3] * h)))
+            if x2 > x1 and y2 > y1 and not (x1 == 0 and y1 == 0 and x2 == w and y2 == h):
+                # absolute crop box relative to image_base (crops are cumulative)
+                prev_box = prev_h.crop_box if prev_h is not None else None
+                if prev_box is None:
+                    new_h.crop_box = (x1, y1, x2, y2)
+                else:
+                    new_h.crop_box = (prev_box[0] + x1, prev_box[1] + y1, prev_box[0] + x2, prev_box[1] + y2)
+                # the section covers the whole cropped image again
+                new_h.rel_rect_section = (0.0, 0.0, 1.0, 1.0)
+                crop_applied = True
+                changed = True
+        # slider parameters are always committed (even when edit mode is off)
+        for field, value in self._slider_values().items():
+            norm = self._normalize_param(field, value)
+            if getattr(new_h, field, None) != norm:
+                setattr(new_h, field, norm)
+                changed = True
+        if not changed:
+            return # nothing to apply; no empty history entry
+        new_h.text = "crop image" if crop_applied else "apply image"
+        self.image = self._build_image_from_histobj(new_h)
+        self.rel_rect_section = new_h.rel_rect_section
+        # show the result fitted to the canvas (image_zoom also redraws the rect/handles)
         self._zoom_mode = "fit"
         self.image_zoom(0)
-        new_h = self._copy_histobj(prev_h)
-        new_h.crop_box = new_box
-        new_h.rel_rect_section = (0.0, 0.0, 1.0, 1.0) # the cropped image is fully covered by the frame
-        new_h.text = "crop image"
-        self.UR.historize_process("crop image")
+        self.UR.historize_process(new_h.text)
         self.dict_processid_histobj[self.UR.get_processid_akt()] = new_h
+        self._set_sliders_from_histobj(new_h)
         self.endis_buttons()
 
     def _copy_histobj(self, h):
@@ -1245,17 +1320,121 @@ class MyFSImage:
             setattr(new, key, value)
         return new
 
-    def _render_histobj(self, h):
-        """Build self.image from image_base according to the HistObj (crop, later image parameters)."""
-        if self.image_base is None or h is None:
+    def _slider_values(self):
+        # current slider values keyed by HistObj field name (neutral defaults if sliders are not ready yet)
+        values = {}
+        for var_name, field, default in SLIDER_FIELDS:
+            var = getattr(self, "var_" + var_name, None)
+            values[field] = default if var is None else var.get()
+        return values
+
+    def _normalize_param(self, field, value):
+        # neutral slider values are stored as None in the HistObj
+        v = int(value)
+        for _var_name, f, default in SLIDER_FIELDS:
+            if f == field:
+                return None if v == default else v
+        return v
+
+    def _effective_histobj(self):
+        # committed HistObj with the current slider values as live preview overrides
+        h = self._copy_histobj(self._current_histobj())
+        for field, value in self._slider_values().items():
+            setattr(h, field, self._normalize_param(field, value))
+        return h
+
+    def _on_slider_command(self, name, value=None):
+        # live preview: rebuild the image with the current slider values; history entry only on apply
+        if self.image_base is None:
             return
+        h = self._effective_histobj()
+        self.image = self._build_image_from_histobj(h)
+        self._reapply_zoom()
+        self.endis_buttons()
+
+    def _on_slider_reset(self, var, default):
+        # double click on a slider resets it to its neutral middle value and refreshes the live preview
+        var.set(default)
+        self._on_slider_command(None, default)
+        return "break"
+
+    def _slider_value_at(self, scale, x, y):
+        # Python's Scale.get does not expose coordinate lookup; Tk's get x y does
+        return int(round(float(scale.tk.call(scale._w, "get", x, y))))
+
+    def _on_slider_press(self, event, scale, var):
+        # click on the trough: jump with the thumb to the clicked position (Tk default only steps once)
+        if scale.identify(event.x, event.y) == "slider":
+            return None # thumb clicked: let Tk handle dragging as before
+        value = self._slider_value_at(scale, event.x, event.y)
+        var.set(value)
+        self._on_slider_command(None, value)
+        self._active_trough_scale = scale
+        return "break"
+
+    def _on_slider_double_click(self, event, scale, var, default):
+        if scale.identify(event.x, event.y) == "slider":
+            self._on_slider_reset(var, default) # double click on thumb resets to middle
+            return "break"
+        return self._on_slider_press(event, scale, var) # double click on trough jumps there
+
+    def _on_slider_release(self, event, scale):
+        self._active_trough_scale = None
+        return None
+
+    def _on_slider_drag(self, event, scale, var):
+        # keep following the mouse after a trough click (Tk itself only drags from the thumb)
+        if getattr(self, "_active_trough_scale", None) is not scale:
+            return None
+        value = self._slider_value_at(scale, event.x, event.y)
+        var.set(value)
+        self._on_slider_command(None, value)
+        return "break"
+
+    def _build_image_from_histobj(self, h):
+        # build the displayed image from image_base: crop first, then brightness/contrast/white balance/saturation
         img = self.image_base.copy()
         if h.crop_box is not None:
             img = img.crop(h.crop_box)
-        # future: apply contrast / brightness / further image parameters from h here
-        self.image = img
+        brightness = getattr(h, "brightness", None)
+        contrast = getattr(h, "contrast", None)
+        white_balance = getattr(h, "white_balance", None)
+        saturation = getattr(h, "saturation", None)
+        if any(v is not None for v in (brightness, contrast, white_balance, saturation)):
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+        if brightness is not None:
+            img = ImageEnhance.Brightness(img).enhance(1.0 + brightness / 100.0)
+        if contrast is not None:
+            img = ImageEnhance.Contrast(img).enhance(1.0 + contrast / 100.0)
+        if white_balance is not None:
+            # positive = warmer (more red, less blue), negative = cooler
+            shift = white_balance / 100.0
+            r, g, b = img.split()
+            r = r.point([min(255, int(i * (1.0 + 0.3 * shift))) for i in range(256)])
+            b = b.point([min(255, int(i * (1.0 - 0.3 * shift))) for i in range(256)])
+            img = Image.merge("RGB", (r, g, b))
+        if saturation is not None:
+            img = ImageEnhance.Color(img).enhance(saturation / 100.0)
+        return img
+
+    def _set_sliders_from_histobj(self, h):
+        # sync slider variables to a HistObj (None = neutral default); no-op before sliders exist
+        for var_name, field, default in SLIDER_FIELDS:
+            var = getattr(self, "var_" + var_name, None)
+            if var is None:
+                continue
+            value = getattr(h, field, None)
+            var.set(default if value is None else int(value))
+
+    def _render_histobj(self, h):
+        """Build self.image from image_base according to the HistObj (crop and image parameters)."""
+        if self.image_base is None or h is None:
+            return
+        self.image = self._build_image_from_histobj(h)
         # restore the section frame geometry stored in the snapshot (set before image_zoom redraws it)
         self.rel_rect_section = getattr(h, "rel_rect_section", (0.0, 0.0, 1.0, 1.0))
+        self._set_sliders_from_histobj(h)
         self._zoom_mode = "fit"
         self.image_zoom(0)
         self.endis_buttons()
@@ -1285,7 +1464,7 @@ class MyFSImage:
 
     def _is_image_modified(self):
         """True if the current image state differs from the last saved/original state."""
-        cur = self._current_histobj()
+        cur = self._effective_histobj()
         saved = getattr(self, "histobj_saved", None)
         if cur is None or saved is None:
             return False
