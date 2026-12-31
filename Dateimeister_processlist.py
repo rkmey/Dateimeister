@@ -7,6 +7,7 @@ import locale
 import ctypes
 import time
 import operator
+import copy
 
 import tkinter as tk
 import tkinter.ttk as ttk
@@ -58,6 +59,8 @@ class MyProcesslistWindow:
         self.debug_p = debug_p
         self.procstep_selected = None
         self.dict_text_processid = {}
+        self.list_process_list = []
+        self.list_process_undo = []
 
         # resizable font
         self.text_font = Font(family="Helvetica", size=6)
@@ -103,12 +106,18 @@ class MyProcesslistWindow:
         self.Frame_process_hist.configure(relief='flat')
         self.Frame_process_hist.configure(background="#d9d9d9") if self.debug else True # uncomment for same colour as window (default) or depend on debug
 
+        # Apply button centered directly above the hist listbox
+        self.button_apply_relheight = 0.08
+        self.button_apply = tk.Button(self.Frame_process_hist, text="Apply", command=self.apply_selected_process)
+        self.button_apply.place(relx=0.25, rely=0.0, relheight=self.button_apply_relheight, relwidth=0.5)
+
         # listbox for process_hist
-        self.listbox_process_hist_relheight = .9
+        self.listbox_process_hist_rely = .10
+        self.listbox_process_hist_relheight = .80
         self.listbox_process_hist_relwidth  = .9
         self.listbox_process_hist_var = tk.StringVar()
         self.listbox_process_hist = tk.Listbox(self.Frame_process_hist)
-        self.listbox_process_hist.place(relx=.0, rely=0, relheight= self.listbox_process_hist_relheight, relwidth=self.listbox_process_hist_relwidth)
+        self.listbox_process_hist.place(relx=.0, rely=self.listbox_process_hist_rely, relheight= self.listbox_process_hist_relheight, relwidth=self.listbox_process_hist_relwidth)
         self.listbox_process_hist.configure(font=self.text_font)
         self.listbox_process_hist.configure(selectmode='single')
         self.listbox_process_hist.configure(listvariable=self.listbox_process_hist_var)
@@ -122,11 +131,11 @@ class MyProcesslistWindow:
         r = w / h
         print("frame width / height = {:d}, {:d}".format(w, h)) if self.debug else True
         self.vi_process_hist = tk.Scrollbar(self.Frame_process_hist, orient= VERTICAL)
-        self.vi_process_hist.place(relx = self.listbox_process_hist_relwidth, rely = 0, relheight = self.listbox_process_hist_relheight, relwidth = min(max(b, 0.005 * f), .03), anchor = tk.NW)
+        self.vi_process_hist.place(relx = self.listbox_process_hist_relwidth, rely = self.listbox_process_hist_rely, relheight = self.listbox_process_hist_relheight, relwidth = min(max(b, 0.005 * f), .03), anchor = tk.NW)
         self.vi_process_hist.config(command = self.listbox_process_hist.yview)
         self.listbox_process_hist.config(yscrollcommand = self.vi_process_hist.set)
         self.hi_process_hist = tk.Scrollbar(self.Frame_process_hist, orient= HORIZONTAL)
-        self.hi_process_hist.place(relx = 0, rely = self.listbox_process_hist_relheight, relheight = min(max(b * r, 0.005 * f * r), .03 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
+        self.hi_process_hist.place(relx = 0, rely = self.listbox_process_hist_rely + self.listbox_process_hist_relheight, relheight = min(max(b * r, 0.005 * f * r), .03 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
         self.hi_process_hist.config(command = self.listbox_process_hist.xview)
         self.listbox_process_hist.config(xscrollcommand = self.hi_process_hist.set)
         self.listbox_process_hist.bind('<Double-1>', self.listbox_process_hist_double)
@@ -287,34 +296,44 @@ class MyProcesslistWindow:
         self.initialized = True
 
     def on_configure(self, event):
+        if not self.initialized:
+            return
+        try:
+            if event.widget is not self.root or not self.root.winfo_exists():
+                return
+        except tk.TclError:
+            return
         x = str(event.widget)
         #print(" x is: " + str(x))
         if x == ".!toplevel" and self.initialized: # . is toplevel window
-            if (self.width != event.width):
-                self.width = event.width
-                #print(f"The width of Toplevel is {self.width}") if self.debug else True
-            if (self.height != event.height):
-                self.height = event.height
-                self.Label_hist_ctr.update()
-                l_height = self.Label_hist_ctr.winfo_height()
-                fontsize_use = int(.8 * min(12.0, l_height * .75))
-                print(f"The height of Toplevel is {self.height}, label height is {l_height} set fontsize to {fontsize_use}") if self.debug else True
-                self.text_font.configure(size=fontsize_use)                
-                # configure scrollbars
-                self.Frame_process_hist.update()
-                # the following parameters are the same for all listboxes in processlist window
-                w = self.Frame_process_hist.winfo_width()
-                h = self.Frame_process_hist.winfo_height()
-                f = 4000 / w # for 4k screen appr. 1
-                b = f * w / 50000
-                r = w / h
-                print("frame width / height = {:d}, {:d}".format(w, h)) if self.debug else True
-                self.vi_process_hist.place(relx = self.listbox_process_hist_relwidth, rely = 0, relheight = self.listbox_process_hist_relheight, relwidth = min(max(b, 0.005 * f), .02), anchor = tk.NW)
-                self.hi_process_hist.place(relx = 0, rely = self.listbox_process_hist_relheight, relheight = min(max(b * r, 0.005* f * r), .02 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
-                self.vi_process_list.place(relx = self.listbox_process_hist_relwidth, rely = 0, relheight = self.listbox_process_hist_relheight, relwidth = min(max(b, 0.005 * f), .02), anchor = tk.NW)
-                self.hi_process_list.place(relx = 0, rely = self.listbox_process_hist_relheight, relheight = min(max(b * r, 0.005* f * r), .02 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
-                self.vi_process_undo.place(relx = self.listbox_process_hist_relwidth, rely = 0, relheight = self.listbox_process_hist_relheight, relwidth = min(max(b, 0.005 * f), .02), anchor = tk.NW)
-                self.hi_process_undo.place(relx = 0, rely = self.listbox_process_hist_relheight, relheight = min(max(b * r, 0.005* f * r), .02 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
+            try:
+                if (self.width != event.width):
+                    self.width = event.width
+                    #print(f"The width of Toplevel is {self.width}") if self.debug else True
+                if (self.height != event.height):
+                    self.height = event.height
+                    self.Label_hist_ctr.update()
+                    l_height = self.Label_hist_ctr.winfo_height()
+                    fontsize_use = int(.8 * min(12.0, l_height * .75))
+                    print(f"The height of Toplevel is {self.height}, label height is {l_height} set fontsize to {fontsize_use}") if self.debug else True
+                    self.text_font.configure(size=fontsize_use)                
+                    # configure scrollbars
+                    self.Frame_process_hist.update()
+                    # the following parameters are the same for all listboxes in processlist window
+                    w = self.Frame_process_hist.winfo_width()
+                    h = self.Frame_process_hist.winfo_height()
+                    f = 4000 / w # for 4k screen appr. 1
+                    b = f * w / 50000
+                    r = w / h
+                    print("frame width / height = {:d}, {:d}".format(w, h)) if self.debug else True
+                    self.vi_process_hist.place(relx = self.listbox_process_hist_relwidth, rely = self.listbox_process_hist_rely, relheight = self.listbox_process_hist_relheight, relwidth = min(max(b, 0.005 * f), .02), anchor = tk.NW)
+                    self.hi_process_hist.place(relx = 0, rely = self.listbox_process_hist_rely + self.listbox_process_hist_relheight, relheight = min(max(b * r, 0.005* f * r), .02 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
+                    self.vi_process_list.place(relx = self.listbox_process_hist_relwidth, rely = 0, relheight = self.listbox_process_list_relheight, relwidth = min(max(b, 0.005 * f), .02), anchor = tk.NW)
+                    self.hi_process_list.place(relx = 0, rely = self.listbox_process_list_relheight, relheight = min(max(b * r, 0.005* f * r), .02 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
+                    self.vi_process_undo.place(relx = self.listbox_process_hist_relwidth, rely = 0, relheight = self.listbox_process_undo_relheight, relwidth = min(max(b, 0.005 * f), .02), anchor = tk.NW)
+                    self.hi_process_undo.place(relx = 0, rely = self.listbox_process_undo_relheight, relheight = min(max(b * r, 0.005* f * r), .02 * r), relwidth = self.listbox_process_hist_relwidth, anchor = tk.NW)
+            except tk.TclError:
+                return
        
 
     def update_listbox_process_hist(self, dict_p):
@@ -332,6 +351,7 @@ class MyProcesslistWindow:
 
     def update_listbox_process_list(self, dict_p, list_p):
         # fill listbox_process_list, we have a list of processids which we use as key in callers dict_processid_histobj
+        self.list_process_list = list(list_p)
         self.listbox_process_list.delete(0, 'end')
         ii = 0
         for tkey in list_p:
@@ -343,6 +363,7 @@ class MyProcesslistWindow:
 
     def update_listbox_process_undo(self, dict_p, list_p):
         # fill listbox_process_undo, we have a list of processids which we use as key in callers dict_processid_histobj
+        self.list_process_undo = list(list_p)
         self.listbox_process_undo.delete(0, 'end')
         ii = 0
         for tkey in list_p:
@@ -351,6 +372,32 @@ class MyProcesslistWindow:
             self.listbox_process_undo.insert(END, tline)
             ii += 1
         self.Label_undo_ctr.configure(text = self.Label_undo_ctr_text.format(ii))
+
+    def _call_pf_display(self, process_id, infotext):
+        # notify the caller (Diatisch) so it can jump to the selected history state
+        if process_id is None or not self.pf_display:
+            return
+        self.pf_display(process_id, infotext)
+
+    def _display_process_id(self, process_id, infotext, notify_caller=False):
+        # update the local preview; only notify the caller (main window) when requested (double click / apply)
+        if process_id is None:
+            return
+        if process_id != self.processid_displayed:
+            self.apply_process_id(process_id, self.processid_displayed)
+            self.processid_displayed = process_id
+        if notify_caller:
+            self._call_pf_display(process_id, infotext)
+
+    def apply_selected_process(self):
+        # Apply button: transfer the currently previewed hist state to the main window
+        process_id = self.processid_displayed
+        if process_id is None:
+            process_id = self.dict_text_processid.get(self.procstep_selected)
+        if process_id is None:
+            messagebox.showwarning("Warning", "Listbox process_hist: nothing selected", parent = self.Frame_process_hist)
+            return
+        self._call_pf_display(process_id, "apply button")
 
     def listbox_process_hist_double(self, event = None):
         selected_indices = self.listbox_process_hist.curselection()
@@ -362,7 +409,7 @@ class MyProcesslistWindow:
             self.listbox_process_hist_selection = selected_indices[0]
             #print("*** double click procstep selected is: " + procstep) if self.debug_p else True
             self.procstep_selected = procstep
-            #self.pf_display(self.dict_text_processid[procstep], "double click")
+            self._display_process_id(self.dict_text_processid.get(procstep), "double click", notify_caller=True)
 
     def listbox_process_hist_button_press_1(self, event = None):
         # called when left button was pressed
@@ -382,7 +429,7 @@ class MyProcesslistWindow:
             procstep = self.listbox_process_hist.get(self.listbox_process_hist_selection)
             #print("procstep selected is: " + procstep) if self.debug else True
             self.procstep_selected = procstep
-            #self.pf_display(self.dict_text_processid[procstep], "selection changed by arrow down")
+            self._display_process_id(self.dict_text_processid.get(procstep), "selection changed by arrow down")
 
     def listbox_process_hist_arrow_up(self, event = None):
         if self.listbox_process_hist_selection > 0:
@@ -392,7 +439,7 @@ class MyProcesslistWindow:
             procstep = self.listbox_process_hist.get(self.listbox_process_hist_selection)
             #print("procstep selected is: " + procstep) if self.debug else True
             self.procstep_selected = procstep
-            #self.pf_display(self.dict_text_processid[procstep], "selection changed by arrow up")
+            self._display_process_id(self.dict_text_processid.get(procstep), "selection changed by arrow up")
         
     def listbox_process_hist_selection_changed(self, event = None):
         # as double click always generates single click (from selection of entry) we want to react only if there was no double click
@@ -414,10 +461,7 @@ class MyProcesslistWindow:
             print("procstep selected is: " + procstep) if self.debug else True
             self.procstep_selected = procstep # process text
             processid = self.dict_text_processid[self.procstep_selected] # get process_id from text
-            if processid != self.processid_displayed:
-                self.apply_process_id(processid, self.processid_displayed)
-                self.processid_displayed = processid
-            #self.pf_display(self.dict_text_processid[procstep], "selection changed")
+            self._display_process_id(processid, "selection changed")
 
     def apply_process_id(self, process_id, processid_predecessor):
         print("apply process_id, id to apply is: ", str(process_id), " processid was: ", str(processid_predecessor)) if self.debug_p else True
@@ -441,19 +485,19 @@ class MyProcesslistWindow:
         if not processid_predecessor or h.str_hashsum_target_filenames != str_hashsum_target_filenames_predecessor:
             target_new = True
         if source_new:
-            # rebuild list of source images
+            # rebuild list of source images (copies so select/unselect never mutate histobj snapshots)
             self.list_source_images = []
             self.dict_source_images = {}
             for i in list_obj_source:
-                self.list_source_images.append(i)
+                self.list_source_images.append(copy.copy(i))
             self.dict_source_images = self.display_image_objects(self.list_source_images, self.source_canvas, self.Label_source_ctr, h.idx_akt)
  
         if target_new:
-            # rebuild list of target images
+            # rebuild list of target images (copies so select/unselect never mutate histobj snapshots)
             self.list_target_images = []
             self.dict_target_images = {}
             for i in list_obj_target:
-                self.list_target_images.append(i)
+                self.list_target_images.append(copy.copy(i))
             self.dict_target_images = self.display_image_objects(self.list_target_images, self.target_canvas, self.Label_target_ctr, h.idx_akt)
 
         # apply selection if canvas has changed or hashsums for selection are not equal
@@ -487,6 +531,9 @@ class MyProcesslistWindow:
             procstep = ",".join([self.listbox_process_list.get(i) for i in selected_indices]) # because listbox has single selection
             print("procstep selected is: " + procstep) if self.debug else True
             self.procstep_selected = procstep
+            idx = selected_indices[0]
+            process_id = self.list_process_list[idx] if 0 <= idx < len(self.list_process_list) else None
+            self._display_process_id(process_id, "double click process_list", notify_caller=True)
 
     def listbox_process_undo_double(self, event = None):
         selected_indices = self.listbox_process_undo.curselection()
@@ -497,6 +544,9 @@ class MyProcesslistWindow:
             procstep = ",".join([self.listbox_process_undo.get(i) for i in selected_indices]) # because listbox has single selection
             print("procstep selected is: " + procstep) if self.debug else True
             self.procstep_selected = procstep
+            idx = selected_indices[0]
+            process_id = self.list_process_undo[idx] if 0 <= idx < len(self.list_process_undo) else None
+            self._display_process_id(process_id, "double click process_undo", notify_caller=True)
 
     def display_image_objects(self, list_obj, canvas, label_ctr, index): # display list of images on canvas, use already converted photos in objects, better performance
         # we have to retrieve images from historized process, index is supplied by caller
@@ -537,6 +587,7 @@ class MyProcesslistWindow:
         label_ctr.config(text = labeltext)
 
     def close_handler(self): #calles when window is closing:
+        self.initialized = False
         self.root.destroy()
         if self.pf_close:
             self.pf_close()

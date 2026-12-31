@@ -57,6 +57,31 @@ class Undo_Redo:
             rc = True
         return rc, self.processid_akt, processid_predecessor
 
+    def process_jump(self, process_id):
+        # jump directly to any process id in the current undo/redo chain
+        # returns (rc, new active process id, previously active process id)
+        p_before = self.processid_akt
+        if process_id == p_before:
+            return False, self.processid_akt, p_before
+        if process_id in self.list_processids:
+            # move the states after the target onto the redo stack; reversed(tail)
+            # keeps the nearest successor on top of the stack (next redo)
+            idx = self.list_processids.index(process_id)
+            tail = self.list_processids[idx + 1:]
+            self.list_processids = self.list_processids[:idx + 1]
+            self.stack_processids.extend(reversed(tail))
+            self.processid_akt = process_id
+            return True, process_id, p_before
+        if process_id in self.stack_processids:
+            # pop the stack states down to the target into the applied chain
+            # (stack last element is the next redo), keeping chronological order
+            idx = self.stack_processids.index(process_id)
+            self.list_processids.extend(reversed(self.stack_processids[idx:]))
+            self.stack_processids = self.stack_processids[:idx]
+            self.processid_akt = process_id
+            return True, process_id, p_before
+        return False, self.processid_akt, p_before
+
     def endis_buttons(self): # disable / enable buttons depending on processids, here the buttons are not accessed, we just return the states
         if len(self.list_processids) > 1:
             rc_undo = 1
@@ -77,6 +102,7 @@ class Undo_Redo_Diatisch(Undo_Redo):
         self.processid_high += self.processid_incr
         self.processid_akt = self.processid_high
         self.list_processids.append(self.processid_akt)
+        self.stack_processids = [] # a new action invalidates the redo stack
         if text:
             t = text
         else:

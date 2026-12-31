@@ -3319,6 +3319,7 @@ class Diatisch:
             messagebox.showinfo(_("UNDO"), _("no further processes which can be undone"), parent = self.root)
         else:
             self.apply_process_id(p_now, p_before)
+            self.processid_displayed = p_now
             self.endis_buttons()
             # show list/ stack after undo redo if open
             self.win_processlist.update_listbox_process_list(self.dict_processid_histobj, self.UR.list_processids) if self.win_processlist else True
@@ -3332,6 +3333,7 @@ class Diatisch:
             messagebox.showinfo(_("REDO"), _("no further processes which can be redone"), parent = self.root)
         else:
             self.apply_process_id(p_now, p_before)
+            self.processid_displayed = p_now
             self.endis_buttons()
             # show list/ stack after undo redo if open
             self.win_processlist.update_listbox_process_list(self.dict_processid_histobj, self.UR.list_processids) if self.win_processlist else True
@@ -3376,7 +3378,7 @@ class Diatisch:
             self.list_source_images = []
             self.dict_source_images = {}
             for i in list_obj_source:
-                self.list_source_images.append(i)
+                self.list_source_images.append(self._copy_myimage(i, self.source_canvas))
             self.dict_source_images = self.display_image_objects(self.list_source_images, self.source_canvas, self.Label_source_ctr)
             source_new = True
  
@@ -3386,7 +3388,7 @@ class Diatisch:
             self.list_target_images = []
             self.dict_target_images = {}
             for i in list_obj_target:
-                self.list_target_images.append(i)
+                self.list_target_images.append(self._copy_myimage(i, self.target_canvas))
             self.dict_target_images = self.display_image_objects(self.list_target_images, self.target_canvas, self.Label_target_ctr)
             target_new = True
 
@@ -3566,6 +3568,10 @@ class Diatisch:
         
         self.UR.historize_process(text)
         self.dict_processid_histobj[self.UR.get_processid_akt()] = h
+        # a new action invalidates the redo branch: drop its HistObjs so only reachable states remain
+        reachable = set(self.UR.list_processids) | set(self.UR.stack_processids)
+        for pid in [k for k in self.dict_processid_histobj if k not in reachable]:
+            del self.dict_processid_histobj[pid]
         self.endis_buttons()
         labeltext = self.Label_process_id.cget('text')
         labeltext = re.sub(r"\d+$", f"{str(self.UR.get_processid_akt())}", labeltext) # replace num by processid
@@ -3577,6 +3583,7 @@ class Diatisch:
         # update process window if open           
         self.win_processlist.update_listbox_process_hist(self.dict_processid_histobj) if self.win_processlist else True
         self.win_processlist.update_listbox_process_list(self.dict_processid_histobj, self.UR.list_processids) if self.win_processlist else True
+        self.win_processlist.update_listbox_process_undo(self.dict_processid_histobj, self.UR.stack_processids) if self.win_processlist else True
 
     # Ende undo /redo-Funktionen
 
@@ -3782,9 +3789,21 @@ class Diatisch:
 
     def processlist_display(self, process_id, infotext):
         print("called by processlist window, action: {:s} processid selected is: {:d}, actual processid is: {:d}".format(infotext, process_id, self.UR.get_processid_akt())) if self.debug_p else True
-        if process_id != self.processid_displayed:
-            #self.apply_process_id(process_id, self.processid_displayed)
-            self.processid_displayed = process_id
+        current = self.UR.get_processid_akt()
+        if process_id == current:
+            self.processid_displayed = current
+            return
+        self._flush_zoom()
+        rc, p_now, p_before = self.UR.process_jump(process_id)
+        if not rc:
+            messagebox.showinfo(_("PROCESS LIST"), _("this state cannot be reached"), parent = self.root)
+            return
+        self.apply_process_id(p_now, p_before)
+        self.endis_buttons()
+        self.processid_displayed = p_now
+        if self.win_processlist:
+            self.win_processlist.update_listbox_process_list(self.dict_processid_histobj, self.UR.list_processids)
+            self.win_processlist.update_listbox_process_undo(self.dict_processid_histobj, self.UR.stack_processids)
 
     def write_cmdfile(self, outdir):
         ts = strftime("%Y%m%d-%H:%M:%S", time.localtime())
