@@ -1378,8 +1378,26 @@ class MyFSImage:
             return "break"
         return self._on_slider_press(event, scale, var) # double click on trough jumps there
 
+    def _historize_slider_change(self):
+        # commit the current slider values as one history entry (called when a slider action ends)
+        prev_h = self._current_histobj()
+        new_h = self._effective_histobj()
+        changed = False
+        for _var_name, field, _default in SLIDER_FIELDS:
+            if getattr(new_h, field, None) != getattr(prev_h, field, None):
+                changed = True
+                break
+        if not changed:
+            self.endis_buttons()
+            return
+        new_h.text = "change image parameters"
+        self.UR.historize_process(new_h.text)
+        self.dict_processid_histobj[self.UR.get_processid_akt()] = new_h
+        self.endis_buttons()
+
     def _on_slider_release(self, event, scale):
         self._active_trough_scale = None
+        self._historize_slider_change()
         return None
 
     def _on_slider_drag(self, event, scale, var):
