@@ -21,7 +21,9 @@ import subprocess
 import threading
 import queue
 import uuid
+import hashlib
 import tools
+import Dateimeister_FSimage as FS
 import Tooltip as TT
 from tools import Globals, INCLUDE, EXCLUDE, FileStateEvent, ClosingEvent, PrintRequestEvent
 
@@ -168,6 +170,55 @@ class MpvIPC:
             pass
 
 
+class StillThumbnail:
+    """Minimal thumbnail wrapper for a temporary still PNG opened in MyFSImage."""
+
+    def __init__(self, file, process_type="JPEG"):
+        self.file = file
+        self.showfile = file
+        self.process_type = process_type.upper() if process_type else None
+        self.state = INCLUDE
+        statinfo = os.stat(file)
+        self.filectime = time.strftime('%Y-%m-%d %H:%M', time.localtime(statinfo.st_ctime))
+        self.filemtime = time.strftime('%Y-%m-%d %H:%M', time.localtime(statinfo.st_mtime))
+        self.filesize = statinfo.st_size / (1024 * 1024.0)
+        self.metadata = {
+            "EXIF": {},
+            "GPS": {},
+            "Video": {},
+            "File": {},
+            "General": {},
+        }
+
+    def get_filectime(self):
+        return self.filectime
+
+    def get_filesize(self):
+        return self.filesize
+
+    def is_video(self):
+        return False
+
+    def is_raw(self):
+        return False
+
+    def get_process_type(self):
+        return self.process_type
+
+    def getFile(self):
+        return self.file
+
+    def getShowfile(self):
+        return self.showfile
+
+    def setState(self, state: int = 0, caller=None) -> bool:
+        self.state = state
+        return True
+
+    def getState(self):
+        return self.state
+
+
 class MyFSVideo:
 
     def __init__(
@@ -198,6 +249,8 @@ class MyFSVideo:
         self.temp_dir = temp_dir
         self.thumbnail = thumbnail
         self.caller = caller
+        self.str_title_prefix = str_title_prefix
+        self.dict_file_image = {} # still PNG path -> MyFSImage instance (same bookkeeping as Dateimeister_support)
         self.text_font = Font(family="Helvetica", size=6)
 
         self.is_paused = False                  # mpv starts playing by default
@@ -425,6 +478,8 @@ class MyFSVideo:
         TT.ToolTip(btn_fwd, '10 sec. forward')
         self.btn_print = tk.Button(f, text="🖶 Print", command=self.print_frame, takefocus=0, state=tk.DISABLED)
         TT.ToolTip(self.btn_print, 'send frame to print preview')
+        self.btn_edit = tk.Button(f, text="✎ Edit", command=self.edit_frame, takefocus=0, state=tk.DISABLED)
+        TT.ToolTip(self.btn_edit, 'edit current frame in FSImage')
 
         btn_frame_back.bind("<ButtonPress-1>", lambda e: self._on_frame_button_press(self.frame_step_backward))
         btn_frame_back.bind("<ButtonRelease-1>", lambda e: self._on_frame_button_release())
@@ -446,42 +501,43 @@ class MyFSVideo:
         btn_frame_fwd.grid(row=0, column=4, padx=2, pady=2)
         btn_fwd.grid(row=0, column=5, padx=2, pady=2)
         self.btn_print.grid(row=0, column=6, padx=(8, 2), pady=2)
+        self.btn_edit.grid(row=0, column=7, padx=(0, 2), pady=2)
 
         self.btn_fullscreen = tk.Button(f, text="⛶", width=3, command=self.toggle_fullscreen, takefocus=0)
         TT.ToolTip(self.btn_fullscreen, 'full screen, esc to return to window')
-        self.btn_fullscreen.grid(row=0, column=13, padx=(8, 2), pady=2)        
+        self.btn_fullscreen.grid(row=0, column=14, padx=(8, 2), pady=2)        
         
         self.var_position = tk.DoubleVar(value=0.0)
         
         self.lbl_time = tk.Label(f, text=f"00:00 / {format_time(self.duration)}",
                                   bg="gray20", fg="white", width=12)
-        self.lbl_time.grid(row=0, column=7, padx=(8, 4), pady=2)
+        self.lbl_time.grid(row=0, column=8, padx=(8, 4), pady=2)
 
         self.scale_position = tk.Scale(
             f, from_=0, to=100, orient="horizontal", showvalue=False,
             resolution=0.1, variable=self.var_position, length=300,
         )
-        self.scale_position.grid(row=0, column=8, padx=8, pady=2, sticky="ew")
+        self.scale_position.grid(row=0, column=9, padx=8, pady=2, sticky="ew")
         self.scale_position.bind("<ButtonPress-1>", self._on_seek_press)
         self.scale_position.bind("<ButtonRelease-1>", self._on_seek_release)
         self.scale_position.bind("<Motion>", self._on_scale_position_motion)
         self.scale_position.bind("<Leave>",  self._on_scale_position_leave)
 
-        f.grid_columnconfigure(8, weight=1)
+        f.grid_columnconfigure(9, weight=1)
 
         self.var_mute = tk.BooleanVar(value=False)
         chk_mute = tk.Checkbutton(f, text="Mute", variable=self.var_mute,
                                    command=self.on_mute_toggle, bg="gray20", fg="white",
                                    selectcolor="gray30", takefocus=0)
-        chk_mute.grid(row=0, column=9, padx=4, pady=2)
+        chk_mute.grid(row=0, column=10, padx=4, pady=2)
 
-        tk.Label(f, text="Vol", bg="gray20", fg="white").grid(row=0, column=10, padx=(8, 0))
+        tk.Label(f, text="Vol", bg="gray20", fg="white").grid(row=0, column=11, padx=(8, 0))
         self.var_volume = tk.IntVar(value=100)
         scale_volume = tk.Scale(
             f, from_=0, to=150, orient="horizontal", showvalue=True,
             variable=self.var_volume, length=140, command=self.on_volume_change,
         )
-        scale_volume.grid(row=0, column=11, padx=(0, 8), pady=2)
+        scale_volume.grid(row=0, column=12, padx=(0, 8), pady=2)
 
         # ------------------------------------------------------------------
         # Metadata treeview and controls in frame_info
@@ -701,22 +757,39 @@ class MyFSVideo:
 
     def _set_paused_state(self, paused: bool):
         self.is_paused = paused
-        self.btn_print.config(state=tk.NORMAL if paused else tk.DISABLED)
+        state = tk.NORMAL if paused else tk.DISABLED
+        self.btn_print.config(state=state)
+        self.btn_edit.config(state=state)
+
+    def _capture_paused_frame_png(self, filename):
+        """Capture the current paused frame as full-resolution PNG into temp_dir.
+
+        Uses mpv's "video" screenshot flag, which saves the source video frame
+        in its native resolution (not the scaled window contents)."""
+        if not self.mpv_ipc or not self.is_paused:
+            return False
+        os.makedirs(self.temp_dir, exist_ok=True)
+        # remove a stale file so the wait loop below only sees the new capture
+        try:
+            os.remove(filename)
+        except FileNotFoundError:
+            pass
+        self.mpv_ipc.command(["screenshot-to-file", filename, "video"])
+
+        for _ in range(100):
+            if os.path.exists(filename):
+                return True
+            time.sleep(0.01)
+
+        tools.info_box("Could not capture the current frame.", "fehler")
+        return False
 
     def print_frame(self):
         if not self.mpv_ipc or not self.is_paused:
             return  # button should be disabled anyway, double check
 
         filename = os.path.join(self.temp_dir, f"print_frame_{uuid.uuid4().hex}.png")
-        self.mpv_ipc.command(["screenshot-to-file", filename, "video"])
-
-        for _ in range(100):
-            if os.path.exists(filename):
-                break
-            time.sleep(0.01)
-
-        if not os.path.exists(filename):
-            tools.info_box("Could not capture the current frame.", "fehler")
+        if not self._capture_paused_frame_png(filename):
             return
 
         # Forward the print request to the central print logic in
@@ -727,6 +800,41 @@ class MyFSVideo:
             PrintRequestEvent(filename, self)
         )
 
+    def edit_frame(self):
+        if not self.mpv_ipc or not self.is_paused:
+            return  # button should be disabled anyway, double check
+
+        # deterministic still path per paused frame so repeated clicks reuse the same image/instance
+        pos = self.mpv_ipc.get_property("time-pos")
+        pos_ms = int(round((pos or 0.0) * 1000))
+        stem = os.path.splitext(os.path.basename(self.file))[0]
+        video_hash = hashlib.md5(os.path.abspath(self.file).encode("utf-8")).hexdigest()[:8]
+        filename = os.path.join(self.temp_dir, f"still_{stem}_{video_hash}_{pos_ms:010d}.png")
+
+        # only one instance per image: reuse an already open FSImage (same logic as Dateimeister_support)
+        existing = self.dict_file_image.get(filename)
+        if existing is not None:
+            existing.activate()
+            return
+
+        if not self._capture_paused_frame_png(filename):
+            return
+
+        thumbnail = StillThumbnail(filename)
+        fs_image = FS.MyFSImage(
+            file=filename,
+            thumbnail=thumbnail,
+            caller=self,
+            str_title_prefix=self.str_title_prefix or "",
+            str_include=self.str_include,
+            str_exclude=self.str_exclude,
+            str_included=self.str_included,
+            str_excluded=self.str_excluded,
+            debug=self.debug,
+            dict_modified_images=getattr(self.caller, "dict_modified_images", None),
+        )
+        self.dict_file_image[filename] = fs_image
+        fs_image.activate()
 
     def restart_video(self):
         if self.mpv_ipc:
@@ -814,6 +922,8 @@ class MyFSVideo:
             "Closing",
             ClosingEvent(self.file, self) # file, self, see tools
         )
+        # child FSImages with caller=self close themselves on the Closing event
+        self.dict_file_image = {}
         self.root.destroy()
 
     def mpv_cmd(pipe, cmd):
@@ -1062,6 +1172,9 @@ class MyFSVideo:
         )
         
     def on_closing(self, event): # if parent closes, close own window
+        # remove closed FSImage children from our bookkeeping (same logic as Dateimeister_support)
+        if event.filename in self.dict_file_image and self.dict_file_image[event.filename] is event.obj:
+            del self.dict_file_image[event.filename]
         print(f"Caller closing: {event.obj} {self.caller}") if self.debug else True
         if event.obj is self.caller:
             self.close_handler()
