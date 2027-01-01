@@ -353,7 +353,11 @@ class MyDuplicates:
                         debug = self.debug
                     )
                     
-                else: # STILL    
+                else: # STILL
+                    d = getattr(self.caller, "dict_modified_images", None)
+                    h = None
+                    if isinstance(d, dict):
+                        h = d.setdefault(Globals.imagetype, {})
                     fs_image = FS.MyFSImage(
                         file = file, 
                         thumbnail = thumbnail, 
@@ -363,7 +367,7 @@ class MyDuplicates:
                         str_exclude = "Exclude",
                         str_included = "Included",
                         str_excluded = "Excluded",
-                        dict_modified_images = getattr(self.caller, "dict_modified_images", None),
+                        dict_modified_images = h,
                         debug = self.debug
                     )
 

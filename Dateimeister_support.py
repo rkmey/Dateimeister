@@ -1051,6 +1051,8 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
             thisobj = self.dict_file_image[event.filename]
             if thisobj is event.obj: # has been created by us, not by someone else
                 del self.dict_file_image[event.filename]
+                print(f"dict_modified_images {self.dict_modified_images}") if self.debug else True
+
 
     def handle_camera_changed(self, event):
         print (f"camera changed event received for camera: {event.camera}")
@@ -3629,7 +3631,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                         str_exclude = _("Exclude"),
                         str_included = _("Included"),
                         str_excluded = _("Excluded"),
-                        dict_modified_images = self.dict_modified_images,
+                        dict_modified_images = self.dict_modified_images.setdefault(Globals.imagetype, {}),
                         debug = self.debug
                     )
 

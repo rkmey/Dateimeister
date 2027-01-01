@@ -171,9 +171,6 @@ class MyFSImage:
         else:
             self.image = Image.open(file)
 
-        # image type captured for the modified-images dict key (RAW includes the USE_JPEG fallback)
-        self.imagetype = "RAW" if self.is_raw else (process_type or "")
-
         # base image for the edit history (undo / redo apply the HistObj snapshots to it)
         self.image_base = self.image
         self.UR.historize_process("open image")
@@ -874,7 +871,7 @@ class MyFSImage:
             ext = ".tif" # camera RAW is read-only, save the processed image as lossless TIFF
         elif not ext:
             ext = ".png"
-        number = len(self.dict_modified_images.get(self.imagetype, {}).get(self.file, [])) + 1
+        number = len(self.dict_modified_images.get(self.file, [])) + 1
         suggested = f"{stem}_{number:03d}{ext}"
 
         # start in the configured temp files directory (absolute path = datadir + temp_files_subdir)
@@ -915,7 +912,7 @@ class MyFSImage:
             busy.close()
 
         saved_path = os.path.abspath(path)
-        self.dict_modified_images.setdefault(self.imagetype, {}).setdefault(self.file, []).append(saved_path)
+        self.dict_modified_images.setdefault(self.file, []).append(saved_path)
         self.histobj_saved = self._copy_histobj(self._effective_histobj())
         self.endis_buttons()
         return True

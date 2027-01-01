@@ -821,6 +821,10 @@ class MyFSVideo:
             return
 
         thumbnail = StillThumbnail(filename)
+        d = getattr(self.caller, "dict_modified_images", None)
+        h = None
+        if isinstance(d, dict):
+            h = d.setdefault(Globals.imagetype, {})
         fs_image = FS.MyFSImage(
             file=filename,
             thumbnail=thumbnail,
@@ -831,7 +835,7 @@ class MyFSVideo:
             str_included=self.str_included,
             str_excluded=self.str_excluded,
             debug=self.debug,
-            dict_modified_images=getattr(self.caller, "dict_modified_images", None),
+            dict_modified_images=h,
         )
         self.dict_file_image[filename] = fs_image
         fs_image.activate()
