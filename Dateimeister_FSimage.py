@@ -118,6 +118,7 @@ class MyFSImage:
         self.drag_offset = (0.0, 0.0) # pointer offset from the frame top-left while moving
         self.drag_press_rel_rect = None # frame geometry at mouse press, to detect changes on release
         self._active_trough_scale = None # slider whose trough is currently dragged
+        self._slider_keyboard_pending = False # True while Ctrl+Arrow changed sliders without commit
         self.UR = UR.Undo_Redo_FSImage(self.debug)
         self.dict_processid_histobj = {} # process id -> HistObj snapshot of the image edit state
 
@@ -310,6 +311,9 @@ class MyFSImage:
             scale.bind("<Double-Button-1>", lambda event, s=scale, v=var, d=default: self._on_slider_double_click(event, s, v, d))
             scale.bind("<ButtonRelease-1>", lambda event, s=scale: self._on_slider_release(event, s))
             scale.bind("<B1-Motion>", lambda event, s=scale, v=var: self._on_slider_drag(event, s, v))
+            scale.bind("<Control-Up>", lambda event, s=scale, v=var: self._on_slider_key(event, s, v, +1))
+            scale.bind("<Control-Down>", lambda event, s=scale, v=var: self._on_slider_key(event, s, v, -1))
+            scale.bind("<FocusOut>", lambda event, s=scale: self._on_slider_focus_out(event, s))
             setattr(self, "var_" + attr, var)
             setattr(self, "scale_" + attr, scale)
             self.dict_scale_edit[name] = scale
@@ -441,6 +445,7 @@ class MyFSImage:
         # keyboard shortcuts for the crop history (root is this window's Toplevel, bindings die with it)
         self.root.bind("<Control-z>", self.process_undo)
         self.root.bind("<Control-y>", self.process_redo)
+        self.root.bind("<KeyRelease>", self._on_root_key_release)
         # Menu bar: save modified image as... / exit
         self.menubar = tk.Menu(self.root)
         self.filemenu = tk.Menu(self.menubar, tearoff=0)
@@ -960,6 +965,7 @@ class MyFSImage:
         self.dict_processid_histobj[self.UR.get_processid_akt()] = HistObj() # crop_box None = full base image
         self.histobj_saved = HistObj() # the new base image is unmodified
         self._set_sliders_from_histobj(HistObj()) # reset sliders to neutral values
+        self._slider_keyboard_pending = False
         self.endis_buttons()
         # Fit the image to the canvas so the visual difference between
         # embedded and full is immediately visible.
@@ -1274,6 +1280,7 @@ class MyFSImage:
         # as ONE history entry; rel_rect_section is relative to the displayed image
         if self.image is None:
             return
+        self._slider_keyboard_pending = False
         prev_h = self._current_histobj()
         new_h = self._copy_histobj(prev_h)
         changed = False
@@ -1367,6 +1374,7 @@ class MyFSImage:
 
     def _on_slider_press(self, event, scale, var):
         # click on the trough: jump with the thumb to the clicked position (Tk default only steps once)
+        scale.focus_set() # clicking a slider selects it for keyboard control
         if scale.identify(event.x, event.y) == "slider":
             return None # thumb clicked: let Tk handle dragging as before
         value = self._slider_value_at(scale, event.x, event.y)
@@ -1400,8 +1408,38 @@ class MyFSImage:
 
     def _on_slider_release(self, event, scale):
         self._active_trough_scale = None
+        self._slider_keyboard_pending = False
         self._historize_slider_change()
         return None
+
+    def _on_slider_key(self, event, scale, var, direction):
+        # Ctrl+Up/Down: move the selected slider with live preview; commit on Ctrl release
+        if self.image_base is None:
+            return "break"
+        step = 1
+        low = int(round(float(scale.cget("to"))))
+        high = int(round(float(scale.cget("from"))))
+        low, high = min(low, high), max(low, high)
+        current = var.get()
+        value = max(low, min(high, current + direction * step))
+        if value != current:
+            var.set(value)
+            self._on_slider_command(None, value)
+            self._slider_keyboard_pending = True
+        return "break"
+
+    def _commit_pending_slider_keys(self):
+        # fallback commit if the Ctrl key release was missed (e.g. focus change)
+        if getattr(self, "_slider_keyboard_pending", False):
+            self._slider_keyboard_pending = False
+            self._historize_slider_change()
+
+    def _on_root_key_release(self, event):
+        if event.keysym.startswith("Control"):
+            self._commit_pending_slider_keys()
+
+    def _on_slider_focus_out(self, event, scale):
+        self._commit_pending_slider_keys()
 
     def _on_slider_drag(self, event, scale, var):
         # keep following the mouse after a trough click (Tk itself only drags from the thumb)
@@ -1452,6 +1490,7 @@ class MyFSImage:
         """Build self.image from image_base according to the HistObj (crop and image parameters)."""
         if self.image_base is None or h is None:
             return
+        self._slider_keyboard_pending = False
         self.image = self._build_image_from_histobj(h)
         # restore the section frame geometry stored in the snapshot (set before image_zoom redraws it)
         self.rel_rect_section = getattr(h, "rel_rect_section", (0.0, 0.0, 1.0, 1.0))
@@ -1466,6 +1505,7 @@ class MyFSImage:
         self._render_histobj(h)
 
     def process_undo(self, event = None):
+        self._commit_pending_slider_keys()
         rc, p_now, p_before = self.UR.process_undo()
         if not rc:
             return "break"
@@ -1473,6 +1513,7 @@ class MyFSImage:
         return "break"
 
     def process_redo(self, event = None):
+        self._commit_pending_slider_keys()
         rc, p_now, p_before = self.UR.process_redo()
         if not rc:
             return "break"
