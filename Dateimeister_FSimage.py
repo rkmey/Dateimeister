@@ -41,7 +41,7 @@ import Undo_Redo as UR
 import dateimeister_video as DV
 import Tooltip as TT
 
-from tools import Globals, INCLUDE, EXCLUDE, FileStateEvent, ClosingEvent, PrintRequestEvent, FSActionEvent
+from tools import Globals, INCLUDE, EXCLUDE, FileStateEvent, ClosingEvent, PrintRequestEvent, FSActionEvent, ModifiedFileAddedEvent
 
 
 # ----------------------------------------------------------------------
@@ -95,7 +95,8 @@ class MyFSImage:
         str_excluded: str = None,
         debug: bool = False,
         action_event: str = None,  # name of an event; if set, the button fires it instead of toggling INCLUDE / EXCLUDE
-        dict_modified_images: dict = None  # caller-owned dict: imagetype -> original path -> [saved modified paths]
+        dict_modified_images: dict = None,  # caller-owned dict: original path -> [saved modified paths]
+        video_file: str = None  # path of the video the still was captured from (FSVideo), empty for normal images
     ):
 
         self.caller = caller
@@ -106,6 +107,7 @@ class MyFSImage:
         self.str_excluded = str_excluded
         self.debug = debug
         self.file = file
+        self.video_file = video_file or ""
         self.action_event = action_event
         self.dict_modified_images = dict_modified_images if dict_modified_images is not None else {}
         
@@ -915,6 +917,10 @@ class MyFSImage:
         self.dict_modified_images.setdefault(self.file, []).append(saved_path)
         self.histobj_saved = self._copy_histobj(self._effective_histobj())
         self.endis_buttons()
+        Globals.eventManager.generate(
+            "ModifiedFileAdded",
+            ModifiedFileAddedEvent(self.file, saved_path, self, self.video_file)
+        )
         return True
 
     def on_button_raw(self):

@@ -978,6 +978,8 @@ class Diatisch:
         Globals.eventManager.bind("Closing", self.on_closing)        
         # button (Copy / Delete) of an FSImage window
         Globals.eventManager.bind("FSActionEvent", self.on_fsimage_action)
+        # an FSImage window created a modified image file
+        Globals.eventManager.bind("ModifiedFileAdded", self.on_modified_file_added)
         
         self.update_combobox_camera()
 
@@ -2741,6 +2743,30 @@ class Diatisch:
             self.single_image_to_delete = image
             self.delete_single_target_image()
 
+    def on_modified_file_added(self, event):
+        # check whether the original image or its source video belongs to Diatisch (source/target images or our FSImage windows)
+        def norm(path):
+            try:
+                return os.path.normcase(os.path.abspath(path)) if path else ""
+            except (TypeError, ValueError):
+                return ""
+
+        event_file = norm(event.filename)
+        event_video = norm(getattr(event, "video_filename", None))
+        owned = self._fsimage_type(event.source) is not None if event.source is not None else False
+        if not owned:
+            for img in self.list_source_images + self.list_target_images:
+                original = img.get_filename()
+                files = (norm(original), norm(self.get_showfile(original)))
+                if event_file and event_file in files:
+                    owned = True
+                    break
+                if event_video and event_video in files:
+                    owned = True
+                    break
+        if owned:
+            print(f"ModifiedFileAdded: original={event.filename} modified={event.modified_filename} video={getattr(event, 'video_filename', '')}")
+
     def find_last_selected_target_image(self, list_images): # helper function for finding last selected target (as insert point for copy)
         # find last selected target image
         ii = 0
@@ -3600,6 +3626,7 @@ class Diatisch:
         Globals.eventManager.unbind("CameraChangedEvent", self.handle_camera_changed)
         Globals.eventManager.unbind("Closing", self.on_closing)        
         Globals.eventManager.unbind("FSActionEvent", self.on_fsimage_action)
+        Globals.eventManager.unbind("ModifiedFileAdded", self.on_modified_file_added)
 
         self.close_child_windows()
         self.root.destroy()

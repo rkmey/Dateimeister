@@ -836,6 +836,7 @@ class MyFSVideo:
             str_excluded=self.str_excluded,
             debug=self.debug,
             dict_modified_images=h,
+            video_file=self.file,
         )
         self.dict_file_image[filename] = fs_image
         fs_image.activate()

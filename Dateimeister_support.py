@@ -257,6 +257,8 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         Globals.eventManager.bind("PrintRequestEvent", self.handle_print_request)
         # if camera changed we should know
         Globals.eventManager.bind("CameraChangedEvent", self.handle_camera_changed)        
+        # an FSImage window created a modified image file
+        Globals.eventManager.bind("ModifiedFileAdded", self.on_modified_file_added)
         
 
         # Fenstergröße
@@ -1053,6 +1055,34 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
                 del self.dict_file_image[event.filename]
                 print(f"dict_modified_images {self.dict_modified_images}") if self.debug else True
 
+
+    def on_modified_file_added(self, event):
+        # check whether the original image or its source video belongs to this support window (displayed thumbnails)
+        def norm(path):
+            try:
+                return os.path.normcase(os.path.abspath(path)) if path else ""
+            except (TypeError, ValueError):
+                return ""
+
+        event_file = norm(event.filename)
+        event_video = norm(getattr(event, "video_filename", None))
+        owners = []
+        owners.extend(getattr(Globals, "thumbnails", {}).values())
+        owners.extend(t.values() for t in getattr(Globals, "dict_thumbnails", {}).values())
+        owned = False
+        for thumbnails in owners:
+            for thumbnail in thumbnails:
+                files = (norm(thumbnail.getFile()), norm(thumbnail.getShowfile()))
+                if event_file and event_file in files:
+                    owned = True
+                    break
+                if event_video and thumbnail.is_video() and event_video in files:
+                    owned = True
+                    break
+            if owned:
+                break
+        if owned:
+            print(f"ModifiedFileAdded: original={event.filename} modified={event.modified_filename} video={getattr(event, 'video_filename', '')}")
 
     def handle_camera_changed(self, event):
         print (f"camera changed event received for camera: {event.camera}")
@@ -4521,6 +4551,7 @@ class Dateimeister_support(CAMAUTO.CameraAutoCreateMixin):
         Globals.eventManager.unbind("Closing", self.on_closing)
         Globals.eventManager.unbind("PrintRequestEvent", self.handle_print_request)
         Globals.eventManager.unbind("CameraChangedEvent", self.handle_camera_changed)
+        Globals.eventManager.unbind("ModifiedFileAdded", self.on_modified_file_added)
         self.dict_visible_id_thumbnail_video.clear()
         self.close_child_windows()
         self.root.destroy()

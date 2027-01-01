@@ -871,6 +871,19 @@ class CameraChangedEvent:
         self.camera = camera
         self.source = source
 
+class ModifiedFileAddedEvent:
+    """Fired by an FSImage window after it saved a modified image as a new file.
+    filename:          original file shown in the FSImage window (FSImage.file)
+    modified_filename: full path of the newly created modified file
+    source:            the FSImage window which fired the event
+    video_filename:    path of the video the still originated from (set for stills opened from FSVideo), else None/empty
+    """
+    def __init__(self, filename: str, modified_filename: str, source: object = None, video_filename: str = None):
+        self.filename = filename
+        self.modified_filename = modified_filename
+        self.source = source
+        self.video_filename = video_filename
+
 
 class BusyDialog:
     def __init__(self, root, title="Bitte warten", text="Vorgang läuft…",
